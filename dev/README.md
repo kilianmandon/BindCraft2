@@ -23,7 +23,54 @@ echo "$PWD/bindcraft/openfold" > .venv/lib/python3.12/site-packages/openfold-clo
 # the extension openfold imports unconditionally, built as the stub upstream uses off-GPU
 .venv/bin/python dev/build_openfold_stub.py
 .venv/bin/python -c "from openfold.model.model import AlphaFold; print(AlphaFold.__module__)"
+
+# Protenix, for the AF3-style predictor (bindcraft/af3_protenix.py). Unlike openfold this is
+# not a pinned upstream checkout: it is a work-in-progress fork with local changes, so clone
+# whichever fork and branch you are working from. No commit is fixed here yet.
+git clone <your-protenix-fork> bindcraft/Protenix
+
+# same reason as openfold: every file imports `from protenix...`, so the clone's root, not the
+# repo root, is the path entry; the package it offers is bindcraft/Protenix/protenix.
+echo "$PWD/bindcraft/Protenix" > .venv/lib/python3.12/site-packages/protenix-clone.pth
+.venv/bin/python -c "import protenix; print(protenix.__file__)"
+
+# Protenix's own dependencies that bindcraft does not carry (unpinned, see below)
+.venv/bin/python -m pip install rdkit optree click fair-esm scikit-learn
+
+# torch's LayerNorm instead of Protenix's JIT-compiled fused kernel (see below); export it in
+# every shell or job that imports protenix.model
+export LAYERNORM_TYPE=torch
+.venv/bin/python -c "import protenix.model.protenix, runner.batch_inference; print('ok')"
 ```
+
+Protenix's dependencies are deliberately not installed from its `requirements.txt`, and the
+clone is not `pip install`ed: its `setup.py` takes `install_requires` from that file, which pins
+exact versions (`torch==2.7.1`, `pandas==2.3.1`, ...) that conflict with bindcraft's own
+(`torch>=2.15`, `pandas>=3.1.1`) and would downgrade the venv. The list above is what the
+imports reported missing, installed unpinned.
+
+`LAYERNORM_TYPE=torch` is Protenix's own switch (`protenix/model/triangular/layers.py`). With the
+default, `fast_layernorm`, importing the model JIT-compiles `fast_layer_norm_cuda_v2`, and that
+cannot build here for the same reason as openfold's kernel (nvcc 12.8 against torch's cu132), and
+also because Protenix compiles with `-std=c++17` while torch 2.15's headers require C++20.
+
+biotite is the one shared dependency where the versions really differ: Protenix was written
+against 1.4 and bindcraft's lockfile has 2.0, and the fork carries two changes for it.
+
+The visible one is the `AffineTransformation` -> `RigidTransformation` rename, named once as a
+return annotation in `protenix/data/utils.py`; the call it annotates, `struc.superimpose`, works
+unchanged under 2.0.
+
+The larger one is `BondList`. Protenix reads and assigns its internal `_bonds` table in 31
+places, and 2.0 made the extension type's state private: readable only through `as_array()`,
+assignable not at all. Without the port the data pipeline raises `AttributeError` in
+`json_parser.py` on the first polymer it builds, before any featurisation happens.
+`protenix/data/biotite_compat.py` in the fork is the whole fix — `bond_array` for reads,
+`with_bond_array` for writes — so run a fork that has it (`790e1b7` or later on
+`backprop-experiments`).
+
+On first use Protenix downloads its checkpoint and CCD cache under `$PROTENIX_ROOT_DIR`, which
+defaults to `~`, so they live on the ephemeral disk like the AlphaFold parameters.
 
 A `.pth` file is one line holding a directory, read by `site` at startup, so this puts
 `openfold` on the path for the venv's interpreter and for every subprocess it spawns —
@@ -32,7 +79,7 @@ relative one is resolved against site-packages, not against the repo. `pip insta
 bindcraft/openfold` would be the tidier route and does not work here, because openfold's
 `setup.py` builds CUDA extensions (see below).
 
-`[tool.pyright]` in `pyproject.toml` carries the same path for the type checker, which
+`[tool.pyright]` in `pyproject.toml` carries the same paths for the type checker, which
 cannot see a `.pth`.
 
 The path alone gets `openfold.config` importing but not `openfold.model.model`, which holds

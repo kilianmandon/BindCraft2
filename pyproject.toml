@@ -52,7 +52,8 @@ bindcraft = ["weights/proteinmpnn/*/*.npz", "weights/README.md"]
 # inside it imports itself absolutely, as `from openfold...`. So the clone's root — not the repo
 # root — has to be on the path for it to import at all. At runtime that is one .pth file in the
 # venv; this is the same path for the type checker, which otherwise reports the openfold imports in
-# bindcraft/af2_pytorch.py as unknown symbols.
+# bindcraft/af2_pytorch.py as unknown symbols. bindcraft/Protenix is a clone laid out the same way
+# (`from protenix...`, package at bindcraft/Protenix/protenix) and gets the same treatment.
 [tool.pyright]
-extraPaths = ["bindcraft/openfold"]
+extraPaths = ["bindcraft/openfold", "bindcraft/Protenix"]
 reportMissingModuleSource = "none"

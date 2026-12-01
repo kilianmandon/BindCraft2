@@ -50,3 +50,8 @@ Thumbs.db
 
 # Anything created by Claude
 .claude/
+
+# Third-party clones that dev/README.md sets up by hand, not vendored: openfold upstream and
+# the Protenix fork the af3 predictor imports. Both are put on the path with a .pth file.
+/bindcraft/openfold/
+/bindcraft/Protenix/

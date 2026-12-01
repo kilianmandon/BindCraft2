@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 
 import jax
 import numpy as np
@@ -31,7 +32,6 @@ from openfold.model.model import AlphaFold
 from openfold.config import model_config
 from openfold.utils.import_weights import import_jax_weights_
 from openfold.model.dropout import Dropout as OpenFoldDropout
-from openfold.utils.loss import compute_tm
 
 
 def alphafold_npz_path(data_dir: str, model_name: str) -> str:
@@ -277,6 +277,70 @@ def openfold_input_features(
         name: value.unsqueeze(-1).expand(*value.shape, num_recycle + 1)
         for name, value in features.items()
     }
+
+
+def compute_tm(
+    logits: torch.Tensor,
+    residue_weights: Optional[torch.Tensor] = None,
+    asym_id: Optional[torch.Tensor] = None,
+    interface: bool = False,
+    max_bin: int = 31,
+    no_bins: int = 64,
+    eps: float = 1e-8,
+    return_per_alignment=False,
+    **kwargs,
+) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+    if residue_weights is None:
+        residue_weights = logits.new_ones(logits.shape[-2])
+
+    boundaries = torch.linspace(
+        0, max_bin, steps=(no_bins - 1), device=logits.device
+    )
+
+    def _calculate_bin_centers(boundaries: torch.Tensor):
+        step = boundaries[1] - boundaries[0]
+        bin_centers = boundaries + step / 2
+        bin_centers = torch.cat(
+            [bin_centers, (bin_centers[-1] + step).unsqueeze(-1)], dim=0
+        )
+        return bin_centers
+
+    bin_centers = _calculate_bin_centers(boundaries)
+    clipped_n = max(torch.sum(residue_weights), 19)
+
+    d0 = 1.24 * (clipped_n - 15) ** (1.0 / 3) - 1.8
+
+    probs = torch.nn.functional.softmax(logits, dim=-1)
+
+    tm_per_bin = 1.0 / (1 + (bin_centers ** 2) / (d0 ** 2))
+    predicted_tm_term = torch.sum(probs * tm_per_bin, dim=-1)
+
+    n = residue_weights.shape[-1]
+    pair_mask = residue_weights.new_ones((n, n), dtype=torch.int32)
+    if interface and (asym_id is not None):
+        if len(asym_id.shape) > 1:
+            assert len(asym_id.shape) <= 2
+            batch_size = asym_id.shape[0]
+            pair_mask = residue_weights.new_ones((batch_size, n, n), dtype=torch.int32)
+        pair_mask *= (asym_id[..., None] != asym_id[..., None, :]).to(dtype=pair_mask.dtype)
+
+    predicted_tm_term *= pair_mask
+
+    pair_residue_weights = pair_mask * (
+        residue_weights[..., None, :] * residue_weights[..., :, None]
+    )
+    denom = eps + torch.sum(pair_residue_weights, dim=-1, keepdims=True)
+    normed_residue_mask = pair_residue_weights / denom
+    per_alignment = torch.sum(predicted_tm_term * normed_residue_mask, dim=-1)
+
+    weighted = per_alignment * residue_weights
+
+    argmax = (weighted == torch.max(weighted)).nonzero()[0]
+
+    if not return_per_alignment:
+        return per_alignment[tuple(argmax)]
+    else:
+        return per_alignment[tuple(argmax)], per_alignment
 
 
 class OpenFoldDesignModel(DifferentiableProteinPredictor):
@@ -555,6 +619,7 @@ class OpenFoldDesignModel(DifferentiableProteinPredictor):
         total_loss = nested_map(total_loss, torch_to_jax)
 
         return structure_predictions, sequence_gradients, total_loss
+
 
     def openfold_prediction_metrics(self, openfold_outputs: dict, seq_mask: A, interface_asym_id: A) -> dict[str, A]:
         metrics: dict[str, torch.Tensor] = {}
