@@ -15,6 +15,7 @@ from bindcraft.protein import A, AMINO_ACIDS, ATOM_INDEX, ATOM_NAMES, Protein, P
 
 # Protenix imports
 from bindcraft.sequence_optimization import sequence_features_from_logits
+from bindcraft.settings import PROTENIX_POOL  # noqa: F401  (re-exported: the pool is declared where configs are resolved)
 from protenix.data.constants import PRO_STD_RESIDUES, PROTEIN_AATYPE_DENSE_ATOM_TO_ATOM37, PROTEIN_COMMON_ONE_TO_THREE, STD_RESIDUES_WITH_GAP
 from protenix.data.inference.infer_dataloader import get_inference_dataloader
 from protenix.data.template.template_featurizer import Templates
@@ -28,6 +29,15 @@ from runner.batch_inference import get_default_runner, preprocess_input
 # that and a reordering upstream would otherwise corrupt sequences silently.
 BINDCRAFT_TO_PROTENIX_RESTYPE = [PRO_STD_RESIDUES[PROTEIN_COMMON_ONE_TO_THREE[amino_acid]] for amino_acid in AMINO_ACIDS]
 TEMPLATE_GAP_RESTYPE = STD_RESIDUES_WITH_GAP['-']
+
+
+
+def available_attention_backend() -> str | None:
+    """Protenix defaults both triangle kernels to cuequivariance (configs_base.py:129), which
+    needs the cuequivariance_torch wheel; 'torch' is its own fallback (triangular/layers.py:476).
+    Probed rather than configured, because which one works is a property of the install."""
+    import importlib.util
+    return None if importlib.util.find_spec('cuequivariance_torch') is not None else 'torch'
 
 
 def target_template_features(arrays: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
@@ -204,13 +214,18 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
         self.target_template = target_template
 
         self.models = models
+        # campaign.py:81 and :82 test `model in design_model.model_families`, and af2.py:409 reads
+        # family[0] to refuse monomer models on multi-chain complexes. Protenix is natively
+        # multi-chain (explicit asym_id per chain), so every model it serves is a multimer one and
+        # the chain-fusing renumbering af2 needs for its monomer models never applies.
+        self.model_families: dict[str, tuple] = {model: ('multimer',) for model in models}
         self.runners = dict()
 
         # protenix defaults both triangle kernels to 'cuequivariance' (configs_base.py:129),
         # which needs the cuequivariance_torch wheel; 'torch' is its own pure-torch fallback
         # (triangular/layers.py:476) and is what runs where that wheel is absent.
-        self.attention_backend = attention_backend
-        self.last_attention_backend = attention_backend
+        self.attention_backend = available_attention_backend() if attention_backend is None else attention_backend
+        self.last_attention_backend = self.attention_backend
 
         self.feature_cache = {}
         self.layout_cache = {}
@@ -221,6 +236,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
             runner = self._protenix_runner(model_name)
             runner.model.to(device=self.device)
             runner.model.eval()
+            self._set_dropout(runner.model, self.dropout)
             # self._set_dropout(model, self.dropout)
 
     def base_input_features(self, protein_complex, configs):
@@ -374,6 +390,33 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
 
         return out_protein_states, chain_seqs
 
+
+    def _set_dropout(self, model, enabled: bool) -> None:
+        """Arm the trunk's rowwise dropout, which is what af2's design_dropout means here.
+
+        Protenix's mc_dropout is not the analogue: get_pairformer_output sets z to zeros just
+        before the recycling loop, so at N_cycle=1 - the design default - the only iteration drops
+        out linear_no_bias_z_cycle(LayerNorm(zeros)), a constant that carries nothing about the
+        input. It only becomes meaningful with recycling, and even then gradients reach the last
+        cycle only.
+
+        The real dropout is pairformer.py:178's `dropout_add_rowwise(z, tmu_update, self.p_drop,
+        self.training)` - p=0.25 on the triangle updates, p=0.15 in the MSA module, at the rates
+        the checkpoint was trained with. It is gated on the owning block's `training` flag, not on
+        a Dropout submodule, so there is nothing to flip the way openfold's DropoutRowwise is
+        flipped (af2_pytorch.py:422); the flag goes on the blocks that hold p_drop.
+
+        Only those blocks, because `self.training` elsewhere in the trunk also selects
+        training-time MSA subsampling cutoffs (pairformer.py:866) and turns off inference-only
+        chunking above 2000 tokens / 5120 MSA rows (pairformer.py:420,490,877,901). Setting it
+        broadly would quietly change MSA behaviour and memory, neither of which is dropout.
+        """
+        armed = 0
+        for module in model.modules():
+            if hasattr(module, 'p_drop') and float(getattr(module, 'p_drop')) > 0:
+                module.training = bool(enabled)
+                armed += 1
+        return armed
 
     def _sample_design_model(self):
         return self.models[int(torch.randint(0, len(self.models), (), generator=self.generator))]

@@ -30,9 +30,16 @@ def prediction_model_problems(settings: dict) -> list[str]:
         return []
     return [f'design_models and validation_models both name {", ".join(crossed_over)}: a design is never scored by a model that shaped it, so validation is held out of design. Drop {"it" if len(crossed_over) == 1 else "them"} from one side, or give one side a count and the split is made for you.']
 
+# design_model values whose design models are alphafold parameter files. 'protenix' is not one:
+# it resolves its own checkpoint under $PROTENIX_ROOT_DIR and downloads it on first use, so
+# looking for params_protenix_base_default_v1.0.0.npz would refuse every Protenix campaign.
+# Validation is alphafold on every backend, so those models are always checked.
+ALPHAFOLD_PARAMETER_DESIGN_MODELS = frozenset({'af2_multimer', 'of2_multimer'})
+
 def campaign_parameter_files(settings: dict, af2_weights: str | None, mpnn_weights: str | None) -> dict[str, str | None]:
     selected_models = campaign_prediction_models(settings)
-    required_models = dict.fromkeys(selected_models.design_models + (selected_models.validation_models if campaign_redesigns_sequences(settings, mpnn_weights) else ()))
+    design_models = selected_models.design_models if settings.get('design_model') in ALPHAFOLD_PARAMETER_DESIGN_MODELS else ()
+    required_models = dict.fromkeys(design_models + (selected_models.validation_models if campaign_redesigns_sequences(settings, mpnn_weights) else ()))
     return {model_name: alphafold_parameter_file(af2_weights, model_name) if af2_weights else None for model_name in required_models}
 
 def campaign_redesign_checkpoint(settings: dict, mpnn_weights: str | None) -> str | None:

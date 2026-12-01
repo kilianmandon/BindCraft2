@@ -1,0 +1,18 @@
+{
+  "modality": "binder",
+  "target": "hPDL1",
+  "binder_lengths": [
+    60,
+    60
+  ],
+  "number_of_final_designs": 99,
+  "max_trajectories": 4,
+  "min_plddt_refine": 0.65,
+  "min_plddt_mutate": 0.65,
+  "min_iptm_final": 0.6,
+  "project_folder": "results/cmp_af2",
+  "design_model": "af2_multimer",
+  "campaign_seed": 0,
+  "save_binder_monomers": true,
+  "desperation": false
+}

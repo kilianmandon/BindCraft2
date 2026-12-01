@@ -351,3 +351,15 @@ def campaign_design_model(design_plan: CampaignDesignPlan, design_models, af2_we
                                    num_recycle=settings.get('design_recycles'),
                                    amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias
                                    )
+    elif settings['design_model'] == 'protenix':
+        # data_dir is af2's parameter directory and means nothing to Protenix, which resolves its
+        # own checkpoint under $PROTENIX_ROOT_DIR. attention_backend is left to the model, which
+        # probes for the cuequivariance kernels and falls back to torch.
+        from bindcraft.af3_protenix import ProtenixDesignModel
+        return ProtenixDesignModel(models=design_models, data_dir=None,
+                                   num_recycle=settings.get('design_recycles', DEFAULT_SETTINGS['design_recycles']),
+                                   amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias,
+                                   dropout=bool(settings.get('design_dropout', DEFAULT_SETTINGS['design_dropout'])),
+                                   )
+    raise RuntimeError(f'design_model={settings["design_model"]!r} has no design-model builder; '
+                       f'campaign_design_model must return a predictor or fail here, not None')

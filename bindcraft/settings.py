@@ -17,6 +17,15 @@ FASTA_SUFFIXES = '.fasta', '.fa', '.faa'
 DEFAULT_IDR_CROP_LENGTHS = 10, 40
 DEFAULT_VALIDATION_CROP_FLANK = 5
 DEFAULT_VALIDATION_MODEL_COUNT = 2
+
+# The one Protenix checkpoint this backend can use. The v0.5.0 series carries
+# template_embedder.n_blocks=0 (configs_model_type.py), so TemplateEmbedder.forward returns 0 for
+# it and the target cannot be templated - and untemplated, Protenix does not fold the targets
+# bindcraft is pointed at (hPDL1: pLDDT 0.45, CA RMSD 14 A). protenix-v2 is a different
+# architecture (c_z 256), and protenix_base_20250630_v1.0.0 is the same model at a later PDB
+# cutoff, so neither is an ensemble member in af2's sense: there are no seed replicates here to
+# sample over, and campaign.py's model switching has nothing to switch between.
+PROTENIX_POOL: tuple[str, ...] = ('protenix_base_default_v1.0.0',)
 MULTIMER_MODEL_POOL = tuple(f'model_{index}_multimer_v3' for index in range(1, 6))
 DEFAULT_INDUCED_FIT_INTERFACE_RMSD = 2.0
 DEFAULT_INDUCED_FIT_TM_FINAL = 0.85
@@ -615,12 +624,36 @@ def select_design_and_validation_models(settings: dict, multimer_pool: tuple[str
     if settings['design_model'] in {'af2_multimer', 'of2_multimer'}:
         return _select_design_and_validation_models(settings, multimer_pool, monomer_pool)
     elif settings['design_model']=='protenix':
-        raise NotImplementedError("Protenix Model loading is not yet implemented.")
-        # multimer_pool = ['protenix_base_default_v1.0.0', 'protenix_base_20250630_v1.0.0', 'protenix_base_default_v0.5.0']
-        multimer_pool = ('protenix_base_default_v1.0.0',)
-        return _select_design_and_validation_models(settings, multimer_pool, MONOMER_POOL)
+        return _select_cross_predictor_models(settings, PROTENIX_POOL, multimer_pool, monomer_pool)
     else:
         raise RuntimeError(f'design_model={settings["design_model"]} is not provided.')
+
+def _select_cross_predictor_models(settings: dict, design_pool: tuple[str, ...], multimer_pool: tuple[str, ...], monomer_pool: tuple[str, ...]) -> PredictionModelSelection:
+    """Pick models when design and validation are different predictors.
+
+    _select_design_and_validation_models holds design out of validation by subtracting one pool
+    from the other, which is right when both come from af2's five multimer models and wrong here:
+    validation runs on af2 whatever design runs on, so the pools are disjoint already. Applied to
+    a one-model design pool that subtraction asks for len(pool) - 2 = -1 models and raises
+    'Requested -1 models from a pool of 1' for every campaign that validates on multimer - which
+    is every scaffolded or oligomeric one, since resolve_validation_model infers multimer there.
+
+    Disjoint pools also make the holdout stronger than af2's own, not weaker: a Protenix design is
+    judged by a different architecture, with a different encoding of what a complex is (af2's
+    monomer models see one fused chain, af2.py:409), rather than by a sibling of the model that
+    designed it.
+    """
+    campaign_seed = int(settings.get('campaign_seed') or 0)
+    validation_pool = multimer_pool if validates_on_multimer(settings) else monomer_pool
+    requested_design_models = resolve_model_pool_selection(settings.get('design_models', len(design_pool)), design_pool)
+    requested_validation_models = resolve_model_pool_selection(settings.get('validation_models'), validation_pool)
+    if requested_validation_models is None:
+        requested_validation_models = min(DEFAULT_VALIDATION_MODEL_COUNT, len(validation_pool))
+    return PredictionModelSelection(
+        select_prediction_models(requested_design_models, design_pool, campaign_seed),
+        select_prediction_models(requested_validation_models, validation_pool, campaign_seed),
+        False,
+    )
 
 def _select_design_and_validation_models(settings: dict, multimer_pool: tuple[str, ...], monomer_pool: tuple[str, ...]) -> PredictionModelSelection:
     campaign_seed = int(settings.get('campaign_seed') or 0)

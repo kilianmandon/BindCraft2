@@ -130,3 +130,8 @@ two traps worth knowing about before measuring anything, and what is left to do.
 `dev/parity/` holds the differential harness used to check the array-API port; read its
 README before trusting any numerical comparison, because XLA autotuning has to be turned
 off for one.
+
+`dev/protenix-comparison/` holds the 4-trajectory Protenix-vs-AF2 head-to-head on hPDL1: both
+campaign configs exactly as run, the per-campaign CSVs and logs, the analysis scripts, and a
+README that marks how much each claim is worth. Read its "Fairness" section before quoting any
+cross-arm number — validation is AF2 for both arms, which is not symmetric.
