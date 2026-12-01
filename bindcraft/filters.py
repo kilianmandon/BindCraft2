@@ -302,7 +302,12 @@ def interface_hydrophobicity_metric(protein_states: ProteinStates, predictions: 
 
 def binder_secondary_structure(protein_complex: dict[str, Protein], binder: str) -> np.ndarray | None:
     atom_arrays = (build_atom_array({chain: protein_complex[chain]}) for chain in binder_copy_chains(protein_complex, binder))
-    annotations = [struc.annotate_sse(atom_array) for atom_array in atom_arrays if atom_array is not None]
+    #biotite 2.0 changed annotate_sse's return from the 'a'/'b'/'c' characters 1.4 gave to
+    #PSeaElement integers, so every comparison against a character below silently went False:
+    #Binder_Helix_Fraction and Binder_BetaSheet_Fraction read 0.0, Binder_Loop_Fraction 1.0 and
+    #SS_pLDDT 0.0 for every design, and any filter set on them stopped filtering. to_symbols
+    #maps the codes back to the characters the rest of this module is written against.
+    annotations = [np.asarray(struc.PSeaElement.to_symbols(struc.annotate_sse(atom_array))) for atom_array in atom_arrays if atom_array is not None]
     return np.concatenate(annotations) if annotations else None
 
 def secondary_structure_fraction(protein_states: ProteinStates, predictions: StructurePredictions, secondary_structure_code: str, prediction_state: str, binder: str) -> float | None:
