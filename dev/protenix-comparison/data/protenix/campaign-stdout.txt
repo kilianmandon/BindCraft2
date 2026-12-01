@@ -1,0 +1,117 @@
+compiled graphs cached in /workspace/BindCraft2/results/cmp_protenix/compile_cache/NVIDIA_GeForce_RTX_4090
+campaign preflight: design protenix_base_default_v1.0.0 | validation model_1_ptm,model_2_ptm | redesign negative/v_48_020 | targets hPDL1 | output /workspace/BindCraft2/results/cmp_protenix
+campaign metadata: BindCraft 2 v1.0.4 | settings /tmp/claude-0/-workspace-BindCraft2/594ad133-5867-432d-95d5-8bc342ce32bd/scratchpad/exp/protenix.json | written /workspace/BindCraft2/results/cmp_protenix/campaign_metadata.json
+BindCraft 2 v1.0.4
+campaign cmp_protenix
+binder length 60
+target hPDL1 (target) | 115 residues | hotspots 54,56,66,115
+losses binder_contacts=1.0 binder_helicity=-0.3 binder_pae=0.4 compactness=0.5 interface_contacts=1.0 interface_pae=0.1 iptm_loss=0.05 plddt_loss=0.1
+filters Backbone_Clashes <= 0, Binder_RMSD <= 3.5, Interface_Residues >= 7, Unbound_Binder_pLDDT >= 0.7, i_pAE <= 0.35, i_pTM >= 0.6, pTM >= 0.55
+results /workspace/BindCraft2/results/cmp_protenix | 3_Ranked/!_Ranked.csv rewritten as each design is accepted | summary.csv written when the campaign ends
+2026-12-01 16:29:18,125 [/workspace/BindCraft2/bindcraft/Protenix/runner/batch_inference.py:413] INFO runner.batch_inference: Inference by Protenix: model_size: base, with_feature: default, model_version: v1.0.0, dtype: bf16
+2026-12-01 16:29:18,125 [/workspace/BindCraft2/bindcraft/Protenix/runner/batch_inference.py:418] INFO runner.batch_inference: Triangle_multiplicative kernel: torch, Triangle_attention kernel: torch
+2026-12-01 16:29:18,125 [/workspace/BindCraft2/bindcraft/Protenix/runner/batch_inference.py:422] INFO runner.batch_inference: enable_diffusion_shared_vars_cache: True, enable_efficient_fusion: True, enable_tf32: True
+2026-12-01 16:29:18,126 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:249] INFO runner.inference: Distributed environment: world size: 1, global rank: 0, local rank: 0
+2026-12-01 16:29:18,126 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:101] INFO root: LOCAL_RANK: 0 - CUDA_VISIBLE_DEVICES: [0]
+2026-12-01 16:29:18,126 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:130] INFO root: Finished environment initialization.
+train scheduler 16.0
+inference scheduler 16.0
+Diffusion Module has 16.0
+2026-12-01 16:29:52,579 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:249] INFO runner.inference: Loading from /root/checkpoint/protenix_base_default_v1.0.0.pt, strict: True
+2026-12-01 16:29:53,508 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:249] INFO runner.inference: Sampled key: module.input_embedder.atom_attention_encoder.linear_no_bias_ref_pos.weight
+2026-12-01 16:29:53,711 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:249] INFO runner.inference: Finish loading checkpoint.
+2026-12-01 16:29:53,724 [/workspace/BindCraft2/bindcraft/Protenix/runner/inference.py:249] INFO runner.inference: Model parameters: 368.48M
+
+=== trajectory 1 | design_l60_02aa747be25863e5 | accepted 0/99 ===
+2026-12-01 16:29:56,636 [/workspace/BindCraft2/bindcraft/Protenix/runner/msa_search.py:243] WARNING runner.msa_search: the inference json file /tmp/tmpuj_dnngc/temp_input.json 
+do not contain msa and will not be updated,
+and you set not using msa, in this mode, 
+if you do not use esm feature, model performance might degrade significantly
+2026-12-01 16:29:56,637 [/workspace/BindCraft2/bindcraft/Protenix/protenix/data/inference/infer_dataloader.py:283] INFO protenix.data.inference.infer_dataloader: Featurizing bindcraft_temp...
+2026-12-01 16:30:04,984 [/workspace/BindCraft2/bindcraft/Protenix/protenix/data/constraint/constraint_featurizer.py:392] INFO protenix.data.constraint.constraint_featurizer: Loaded constraint feature: #atom contact:0 #contact:0 #pocket:0
+2026-12-01 16:30:05,022 [/workspace/BindCraft2/bindcraft/Protenix/protenix/data/template/template_featurizer.py:684] INFO protenix.data.template.template_featurizer: Calling InferenceTemplateFeaturizer.make_template_feature
+/workspace/BindCraft2/bindcraft/af3_protenix.py:321: UserWarning: The given NumPy array is not writable, and PyTorch does not support non-writable tensors. This means writing to this tensor will result in undefined behavior. You may want to copy the array to protect its data or make it writable before converting it to a tensor. This type of warning will be suppressed for the rest of this program. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:208.)
+  scalar = lambda value: torch.as_tensor(_np.asarray(value), dtype=sequence.dtype, device=device)
+/workspace/BindCraft2/.venv/lib/python3.12/site-packages/array_api_compat/torch/_aliases.py:221: UserWarning: torch.asarray: unspecified requires_grad now defaults to obj.requires_grad instead of False. Pass requires_grad=False explicitly to get the old behavior and silence this warning. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/utils/tensor_new.cpp:1908.)
+  return torch.asarray(obj, dtype=dtype, device=device, copy=copy, **kwargs)
+/workspace/BindCraft2/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+  passed screen design stage  i_pTM=0.66    pLDDT=0.74  
+  passed refine design stage  i_pTM=0.88    pLDDT=0.93  
+  passed anneal design stage  i_pTM=0.87    pLDDT=0.9   
+  passed harden design stage  i_pTM=0.88    pLDDT=0.91  
+  passed mutate design stage  i_pTM=0.88    pLDDT=0.92  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 11 of 60 residue(s) of chain binder
+   1/10  rejected  Binder_RMSD=5.7     Hotspot_Contact_Fraction=0.5     Interface_Residues=4    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.9     i_pAE=0.75    i_pTM=0.18    pLDDT=0.49    pTM=0.64    Unbound_Binder_pLDDT=0.46    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   2/10  rejected  Binder_RMSD=0.28    Hotspot_Contact_Fraction=1.0     Interface_Residues=11   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.62    i_pTM=0.36    pLDDT=0.89    pTM=0.71    failed [i_pTM, i_pAE]
+   3/10  rejected  Binder_RMSD=1.2     Hotspot_Contact_Fraction=0.0     Interface_Residues=2    Off_Epitope_Contact_Fraction=0.33    Target_pLDDT=0.93    i_pAE=0.82    i_pTM=0.1     pLDDT=0.77    pTM=0.62    failed [i_pTM, i_pAE, Interface_Residues]
+   4/10  rejected  Binder_RMSD=6.7     Hotspot_Contact_Fraction=0.0     Interface_Residues=3    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.91    i_pAE=0.79    i_pTM=0.14    pLDDT=0.54    pTM=0.63    Unbound_Binder_pLDDT=0.47    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   5/10  rejected  Binder_RMSD=2.6     Hotspot_Contact_Fraction=0.75    Interface_Residues=8    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.9     i_pAE=0.68    i_pTM=0.25    pLDDT=0.64    pTM=0.66    failed [i_pTM, pLDDT, i_pAE]
+   6/10  rejected  Binder_RMSD=0.47    Hotspot_Contact_Fraction=1.0     Interface_Residues=10   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.94    i_pAE=0.62    i_pTM=0.37    pLDDT=0.82    pTM=0.71    failed [i_pTM, i_pAE]
+   7/10  rejected  Binder_RMSD=11.4    Hotspot_Contact_Fraction=0.0     Interface_Residues=1    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.84    i_pTM=0.1     pLDDT=0.62    pTM=0.62    failed [i_pTM, pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   8/10  rejected  Binder_RMSD=1.8     Hotspot_Contact_Fraction=0.75    Interface_Residues=8    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.74    i_pTM=0.19    pLDDT=0.68    pTM=0.64    failed [i_pTM, pLDDT, i_pAE]
+   9/10  rejected  Binder_RMSD=4.8     Hotspot_Contact_Fraction=0.5     Interface_Residues=6    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.75    i_pTM=0.16    pLDDT=0.76    pTM=0.63    failed [i_pTM, i_pAE, Interface_Residues, Binder_RMSD]
+  10/10  rejected  Binder_RMSD=0.41    Hotspot_Contact_Fraction=0.25    Interface_Residues=4    Off_Epitope_Contact_Fraction=0.25    Target_pLDDT=0.92    i_pAE=0.76    i_pTM=0.14    pLDDT=0.81    pTM=0.63    failed [i_pTM, i_pAE, Interface_Residues]
+  0 of 10 redesigns passed
+
+=== trajectory 2 | design_l60_36e305af818192d1 | accepted 0/99 ===
+  passed screen design stage  i_pTM=0.93    pLDDT=0.96  
+  passed refine design stage  i_pTM=0.94    pLDDT=0.97  
+  passed anneal design stage  i_pTM=0.93    pLDDT=0.96  
+  passed harden design stage  i_pTM=0.92    pLDDT=0.96  
+  passed mutate design stage  i_pTM=0.94    pLDDT=0.97  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 11 of 60 residue(s) of chain binder
+   1/10  ACCEPTED  Binder_RMSD=0.27    Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.93    i_pAE=0.18    i_pTM=0.82    pLDDT=0.92    pTM=0.86  
+   2/10  ACCEPTED  Binder_RMSD=0.17    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.93    i_pAE=0.18    i_pTM=0.81    pLDDT=0.92    pTM=0.85  
+   3/10  ACCEPTED  Binder_RMSD=0.17    Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.92    i_pAE=0.19    i_pTM=0.81    pLDDT=0.92    pTM=0.85  
+  3 of 10 redesigns passed, keeping the best 1 by i_pDAE: candidate 1 (0.3)
+
+=== trajectory 3 | design_l60_f90f7075ee419990 | accepted 1/99 ===
+  passed screen design stage  i_pTM=0.94    pLDDT=0.96  
+  passed refine design stage  i_pTM=0.94    pLDDT=0.96  
+  passed anneal design stage  i_pTM=0.94    pLDDT=0.95  
+  passed harden design stage  i_pTM=0.93    pLDDT=0.95  
+  passed mutate design stage  i_pTM=0.94    pLDDT=0.96  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 17 of 60 residue(s) of chain binder
+   1/10  rejected  Binder_RMSD=0.16    Hotspot_Contact_Fraction=0.0     Interface_Residues=4    Off_Epitope_Contact_Fraction=0.33    Target_pLDDT=0.92    i_pAE=0.81    i_pTM=0.1     pLDDT=0.86    pTM=0.61    failed [i_pTM, i_pAE, Interface_Residues]
+   2/10  rejected  Binder_RMSD=0.23    Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.91    i_pAE=0.35    i_pTM=0.58    pLDDT=0.85    pTM=0.77    failed [i_pTM, i_pAE]
+   3/10  rejected  Binder_RMSD=0.18    Hotspot_Contact_Fraction=0.0     Interface_Residues=4    Off_Epitope_Contact_Fraction=0.6     Target_pLDDT=0.93    i_pAE=0.82    i_pTM=0.09    pLDDT=0.88    pTM=0.62    failed [i_pTM, i_pAE, Interface_Residues]
+   4/10  rejected  Binder_RMSD=0.25    Hotspot_Contact_Fraction=1.0     Interface_Residues=18   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.92    i_pAE=0.57    i_pTM=0.4     pLDDT=0.88    pTM=0.72    failed [i_pTM, i_pAE]
+   5/10  rejected  Binder_RMSD=0.86    Hotspot_Contact_Fraction=0.0     Interface_Residues=3    Off_Epitope_Contact_Fraction=0.5     Target_pLDDT=0.92    i_pAE=0.83    i_pTM=0.09    pLDDT=0.89    pTM=0.61    failed [i_pTM, i_pAE, Interface_Residues]
+   6/10  rejected  Binder_RMSD=0.25    Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.58    i_pTM=0.39    pLDDT=0.87    pTM=0.71    failed [i_pTM, i_pAE]
+   7/10  rejected  Binder_RMSD=0.91    Hotspot_Contact_Fraction=0.75    Interface_Residues=18   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.92    i_pAE=0.59    i_pTM=0.38    pLDDT=0.87    pTM=0.7     failed [i_pTM, i_pAE]
+   8/10  rejected  Binder_RMSD=0.18    Hotspot_Contact_Fraction=0.0     Interface_Residues=2    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.8     i_pTM=0.1     pLDDT=0.88    pTM=0.62    failed [i_pTM, i_pAE, Interface_Residues]
+   9/10  ACCEPTED  Binder_RMSD=0.23    Hotspot_Contact_Fraction=1.0     Interface_Residues=19   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.18    i_pTM=0.79    pLDDT=0.9     pTM=0.85  
+  10/10  rejected  Binder_RMSD=0.32    Hotspot_Contact_Fraction=0.75    Interface_Residues=17   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.9     i_pAE=0.29    i_pTM=0.66    pLDDT=0.84    pTM=0.79    failed [i_pTM]
+  1 of 10 redesigns passed, keeping the best 1 by i_pDAE: candidate 9 (0.31)
+
+=== trajectory 4 | design_l60_90f2f960075320e6 | accepted 2/99 ===
+  passed screen design stage  i_pTM=0.85    pLDDT=0.85  
+  passed refine design stage  i_pTM=0.89    pLDDT=0.91  
+  passed anneal design stage  i_pTM=0.91    pLDDT=0.94  
+  passed harden design stage  i_pTM=0.91    pLDDT=0.94  
+  passed mutate design stage  i_pTM=0.92    pLDDT=0.94  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 15 of 60 residue(s) of chain binder
+   1/10  rejected  Binder_RMSD=1.1     Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.93    i_pAE=0.59    i_pTM=0.39    pLDDT=0.86    pTM=0.72    failed [i_pTM, i_pAE]
+   2/10  rejected  Binder_RMSD=0.67    Hotspot_Contact_Fraction=0.75    Interface_Residues=13   Off_Epitope_Contact_Fraction=0.07    Target_pLDDT=0.91    i_pAE=0.47    i_pTM=0.46    pLDDT=0.82    pTM=0.74    failed [i_pTM, i_pAE]
+   3/10  rejected  Binder_RMSD=2.2     Hotspot_Contact_Fraction=0.25    Interface_Residues=6    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.91    i_pAE=0.73    i_pTM=0.21    pLDDT=0.52    pTM=0.65    Unbound_Binder_pLDDT=0.64    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues]
+   4/10  rejected  Binder_RMSD=13.3    Hotspot_Contact_Fraction=0.0     Interface_Residues=1    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.87    i_pTM=0.09    pLDDT=0.59    pTM=0.61    Unbound_Binder_pLDDT=0.55    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   5/10  rejected  Binder_RMSD=0.54    Hotspot_Contact_Fraction=0.5     Interface_Residues=13   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.91    i_pAE=0.66    i_pTM=0.26    pLDDT=0.73    pTM=0.66    failed [i_pTM, i_pAE]
+   6/10  rejected  Binder_RMSD=5.4     Hotspot_Contact_Fraction=0.5     Interface_Residues=4    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.78    i_pTM=0.16    pLDDT=0.47    pTM=0.64    Unbound_Binder_pLDDT=0.63    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   7/10  rejected  Binder_RMSD=5.4     Hotspot_Contact_Fraction=0.0     Interface_Residues=1    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.87    i_pTM=0.09    pLDDT=0.6     pTM=0.61    failed [i_pTM, pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+   8/10  rejected  Binder_RMSD=0.33    Hotspot_Contact_Fraction=0.0     Interface_Residues=1    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.87    i_pTM=0.08    pLDDT=0.75    pTM=0.61    failed [i_pTM, i_pAE, Interface_Residues]
+   9/10  rejected  Binder_RMSD=8.8     Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.05    Target_pLDDT=0.91    i_pAE=0.35    i_pTM=0.62    pLDDT=0.75    pTM=0.79    failed [i_pAE, Binder_RMSD]
+  10/10  rejected  Binder_RMSD=11.5    Hotspot_Contact_Fraction=0.0     Interface_Residues=0    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.87    i_pTM=0.09    pLDDT=0.61    pTM=0.61    Unbound_Binder_pLDDT=0.58    failed [i_pTM, pLDDT, Unbound_Binder_pLDDT, i_pAE, Interface_Residues, Binder_RMSD]
+  0 of 10 redesigns passed
+
+campaign stopped at max_trajectories=4: 2/99 accepted in 4 trajectories, so 99 needs roughly 198 at this rate
+
+campaign done: 2 accepted design(s) after 4 trajectories, ranked by i_pDAE

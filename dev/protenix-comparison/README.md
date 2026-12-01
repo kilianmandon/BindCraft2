@@ -57,8 +57,10 @@ Where the two arms differ is *where the budget went*:
 | AF2 | **3/4** (cap) | died at `screen` | died at `anneal` | **3/10** (cap) | 14 | 2 |
 
 AF2's stage gates killed two trajectories *before* MPNN. Protenix's passed all four, so it
-spent ~20 MPNN draws and ~20 AF2 validations on two trajectories that yielded nothing. That is
-the clearest actionable difference in this run.
+spent ~20 MPNN draws and ~20 AF2 validations on two trajectories that yielded nothing.
+
+Those two barren Protenix trajectories are exactly its two **beta-rich** ones - see "Topology"
+below, which is the same finding seen from the other side, and the more important framing.
 
 > **Do not quote "12% vs 43% candidate pass rate" from this data.** An earlier write-up did.
 > It is biased two ways: `enough_passing_sequences=3` makes this inverse-binomial sampling,
@@ -71,41 +73,83 @@ the clearest actionable difference in this run.
 Protenix rates its own trajectories far higher than AF2 rates its own, then its candidates
 validate worse:
 
-| stage | metric | Protenix | AF2 |
-|---|---|---:|---:|
-| `1_Trajectories` (design model judging itself) | pLDDT | **0.950** | 0.890 |
-| | i_pTM | **0.930** | 0.830 |
-| | i_pDAE | **0.815** | 0.390 |
-| `2_Refolded` (AF2 judging MPNN candidates) | i_pTM | 0.210 | 0.585 |
-| | i_pAE | 0.730 | 0.380 |
-| | Interface_Residues | 8.0 | 15.5 |
-| `3_Ranked` (survivors) | i_pTM | 0.805 | 0.825 |
-| | Binder_RMSD | 0.25 | 0.38 |
+Medians. **Watch the arrows - these metrics do not all point the same way.** `i_pAE` is a
+*loss*, so lower is better; `i_pTM`, `pLDDT` and `i_pDAE` are scores, so higher is better.
+Better-of-the-two is bold in every row.
 
-Medians. Survivors from the two arms are fully overlapping, so the filters work.
+| stage | metric | | Protenix | AF2 |
+|---|---|---|---:|---:|
+| `1_Trajectories` — the design model judging **itself** | pLDDT | higher better | **0.950** | 0.890 |
+| | i_pTM | higher better | **0.930** | 0.830 |
+| | i_pAE | **lower** better | **0.110** | 0.175 |
+| | i_pDAE | higher better | **0.815** | 0.390 |
+| `2_Refolded` — AF2 judging each arm's MPNN candidates | i_pTM | higher better | 0.210 | **0.585** |
+| | i_pAE | **lower** better | 0.730 | **0.380** |
+| | Interface_Residues | higher better | 8.0 | **15.5** |
+| `3_Ranked` — the survivors | i_pTM | higher better | 0.805 | **0.825** |
+| | Binder_RMSD | **lower** better | **0.25** | 0.38 |
+
+Read the `i_pAE` rows together, because they are the clearest statement of the problem and they
+are the same metric at both stages:
+
+- Protenix **predicts less interface error for its own designs than AF2 does for its own**
+  (0.110 vs 0.175 - Protenix looks better, and lower is better here).
+- AF2 then **measures far more error in Protenix's designs than in its own**
+  (0.730 vs 0.380 - Protenix is now much worse).
+
+That reversal between "what the designer claims" and "what an independent validator finds" is
+what over-confidence means here. It is not that Protenix's error estimates are large; it is that
+they are small while the truth is not. Survivors from the two arms are fully overlapping, so the
+filters catch it.
+
+(The two stages are not comparable to each other - different predictors, and `1_Trajectories`
+is the design model scoring itself. Only the within-stage, cross-arm comparisons are valid.)
 
 **Consequence for configs:** `min_plddt_refine`, `min_plddt_mutate` and `min_iptm_final` are
 denominated in *the design model's own confidence*, and Protenix's is not calibrated like
 AF2's. The shared `0.65` is therefore a materially looser gate for Protenix. These thresholds
 want per-backend values; inheriting AF2's is what let the two dead trajectories through.
 
-### Topology — suggestive only, n=2 effective
+### Topology — and why the two arms really differ
 
-Re-scored off coordinates for both arms with the SSE fix (see below):
+Re-scored off coordinates for both arms with the SSE fix (see below). Split by validation
+outcome, because the aggregate is misleading:
 
-| | Protenix (n=33) | AF2 (n=14) |
-|---|---|---|
-| Binder_Helix_Fraction | 0.25 `[0.00-0.88]` | **0.80** `[0.73-0.83]` |
-| Binder_BetaSheet_Fraction | **0.23** `[0.00-0.63]` | **0.00** `[0.00-0.00]` |
-| Interface_Helix_Fraction | 0.00 | 0.88 |
+| arm / outcome | n | helix | sheet | loop | candidates with sheet > 0.1 |
+|---|---:|---:|---:|---:|---:|
+| protenix / **passed** | 4 | 0.880 | **0.000** | 0.120 | 0 / 4 |
+| protenix / rejected | 29 | 0.150 | **0.380** | 0.420 | 20 / 29 |
+| af2 / **passed** | 6 | 0.765 | **0.000** | 0.235 | 0 / 6 |
+| af2 / rejected | 8 | 0.800 | **0.000** | 0.200 | 0 / 8 |
 
-AF2 produced all-alpha bundles and nothing else - zero beta residues in all 14 candidates, the
-familiar BindCraft helical bias. Protenix spans mixed alpha/beta, up to 63% sheet.
+**All 10 accepted candidates across both arms are all-alpha with exactly zero beta content, and
+0 of Protenix's 20 sheet-containing candidates passed.** Protenix does generate mixed alpha/beta
+binders; none of them survive AF2 validation.
 
-**This is the weakest-evidenced claim here and the most interesting.** AF2's 14 candidates come
-from only 2 surviving trajectories, so that is 2 independent topology samples. If it holds, it
-is the strongest argument for the Protenix backend - stronger than any confidence metric, since
-the yield is a wash and the cost is 8x. It is what the next GPU-day should test.
+Per trajectory the split is total:
+
+| arm | trajectory | n | passed | helix | sheet |
+|---|---|---:|---:|---:|---:|
+| protenix | `36e305af` | 3 | **3** | 0.88 | 0.00 |
+| protenix | `f90f7075` | 10 | **1** | 0.87 | 0.00 |
+| protenix | `02aa747b` | 10 | 0 | 0.15 | **0.38** |
+| protenix | `90f2f960` | 10 | 0 | 0.00 | **0.52** |
+| af2 | `0d80dcf0` | 4 | **3** | 0.73 | 0.00 |
+| af2 | `55435e65` | 10 | **3** | 0.80 | 0.00 |
+
+So the "two dead Protenix trajectories" and the "Protenix explores beta topologies" findings are
+one finding. Protenix's four trajectories split cleanly: two converged on helical binders and
+validated **4 passes from 13 candidates (31%)**, comparable to AF2's **6 from 14 (43%)**; two
+converged on beta-rich binders and produced **0 from 20**.
+
+**The entire cross-arm validation gap is those two beta-rich trajectories.** On helical
+trajectories the two backends are close enough that 4 trajectories cannot separate them.
+
+Which leaves the question this run cannot answer: are those beta-rich binders bad, or can AF2
+not score them? Small beta-rich binders are a known AF2 weak spot, and AF2 is the *only* judge
+here (see "Fairness"). The init-guess diagnostic below was meant to settle it and only partly
+does. **This is the single most important open question from this run**, and it needs a
+non-AF2 validator, not more trajectories.
 
 ### Init-guess diagnostic — solid mechanism, soft statistics
 
@@ -127,10 +171,17 @@ AF2's rejects jump when shown the answer (0.315 -> 0.642); Protenix's barely mov
 not explain the gap** - handed the coordinates, AF2 still does not believe those interfaces.
 That was the most attractive competing explanation and it fails.
 
-Caveats: every AUC came out 1.000, which is small-n saturation (4 vs 29, 6 vs 8) and carries no
-information. `--recycles 0` makes absolute values lower than the campaign's, so compare within
-the table only. And this is still AF2 judging, so it narrows the fairness problem below rather
-than removing it.
+Caveats, and the last one is load-bearing: every AUC came out 1.000, which is small-n saturation
+(4 vs 29, 6 vs 8) and carries no information. `--recycles 0` makes absolute values lower than the
+campaign's, so compare within the table only.
+
+And **this is still AF2 judging.** Protenix's rejected pool is 20/29 beta-rich. If AF2 is simply
+poor at scoring small beta-rich interfaces, then showing it the coordinates will not repair that
+- the pair representation, which is where `i_pAE` comes from, is exactly what would be
+mis-calibrated. So "the rejects stay rejected under init-guess" rules out *one* failure mode (the
+structure module not finding the fold) but **not** the one that matters most here (the confidence
+heads mis-scoring an unfamiliar interface class). Treat this as narrowing the question, not
+answering it.
 
 ## Fairness — read before quoting any cross-arm number
 
@@ -244,7 +295,8 @@ configs/      the two campaign configs, exactly as run
 data/{protenix,af2}/
               summary.csv, trajectories.csv, refolded.csv, ranked.csv,
               campaign_metadata.json (resolved models, seeds, checkpoint hashes),
-              campaign.log (full stdout)
+              campaign-stdout.txt (full stdout; named .txt because
+                             .gitignore excludes *.log)
 data/initguess.json      blind vs init-guess, all 47 candidates, both arms
 data/sse_rescore.json    per-design secondary structure, both arms, with the fix applied
 scripts/      see below

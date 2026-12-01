@@ -1,0 +1,58 @@
+compiled graphs cached in /workspace/BindCraft2/results/cmp_af2/compile_cache/NVIDIA_GeForce_RTX_4090
+campaign preflight: design model_1_multimer_v3,model_2_multimer_v3,model_3_multimer_v3,model_4_multimer_v3,model_5_multimer_v3 | validation model_1_ptm,model_2_ptm | redesign negative/v_48_020 | targets hPDL1 | output /workspace/BindCraft2/results/cmp_af2
+campaign metadata: BindCraft 2 v1.0.4 | settings /tmp/claude-0/-workspace-BindCraft2/594ad133-5867-432d-95d5-8bc342ce32bd/scratchpad/exp/af2.json | written /workspace/BindCraft2/results/cmp_af2/campaign_metadata.json
+BindCraft 2 v1.0.4
+campaign cmp_af2
+binder length 60
+target hPDL1 (target) | 115 residues | hotspots 54,56,66,115
+losses binder_contacts=1.0 binder_helicity=-0.3 binder_pae=0.4 compactness=0.5 interface_contacts=1.0 interface_pae=0.1 iptm_loss=0.05 plddt_loss=0.1
+filters Backbone_Clashes <= 0, Binder_RMSD <= 3.5, Interface_Residues >= 7, Unbound_Binder_pLDDT >= 0.7, i_pAE <= 0.35, i_pTM >= 0.6, pTM >= 0.55
+results /workspace/BindCraft2/results/cmp_af2 | 3_Ranked/!_Ranked.csv rewritten as each design is accepted | summary.csv written when the campaign ends
+
+=== trajectory 1 | design_l60_0d80dcf028c1f4ac | accepted 0/99 ===
+  passed screen design stage  i_pTM=0.76    pLDDT=0.87  
+  passed refine design stage  i_pTM=0.8     pLDDT=0.91  
+  passed anneal design stage  i_pTM=0.81    pLDDT=0.91  
+  passed harden design stage  i_pTM=0.81    pLDDT=0.88  
+  passed mutate design stage  i_pTM=0.8     pLDDT=0.85  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 16 of 60 residue(s) of chain binder
+   1/10  rejected  Binder_RMSD=0.51    Hotspot_Contact_Fraction=0.0     Interface_Residues=0    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.87    i_pTM=0.08    pLDDT=0.8     pTM=0.61    failed [i_pTM, i_pAE, Interface_Residues]
+   2/10  ACCEPTED  Binder_RMSD=0.28    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.19    i_pTM=0.8     pLDDT=0.89    pTM=0.85  
+   3/10  ACCEPTED  Binder_RMSD=0.42    Hotspot_Contact_Fraction=1.0     Interface_Residues=15   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.19    i_pTM=0.79    pLDDT=0.89    pTM=0.85  
+   4/10  ACCEPTED  Binder_RMSD=0.35    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.06    Target_pLDDT=0.92    i_pAE=0.2     i_pTM=0.78    pLDDT=0.89    pTM=0.85  
+  3 of 10 redesigns passed, keeping the best 1 by i_pDAE: candidate 2 (0.26)
+
+=== trajectory 2 | design_l60_8ea42cd3b96319d4 | accepted 1/99 ===
+  rejected at screen design stage  i_pTM=0.52    pLDDT=0.59   due to [pLDDT]
+
+=== trajectory 3 | design_l60_c2277a9ac4c41140 | accepted 1/99 ===
+  passed screen design stage  i_pTM=0.35    pLDDT=0.8   
+  passed refine design stage  i_pTM=0.22    pLDDT=0.74  
+  rejected at anneal design stage  i_pTM=0.36    pLDDT=0.8    due to [i_pTM]
+
+=== trajectory 4 | design_l60_55435e655af73813 | accepted 1/99 ===
+  passed screen design stage  i_pTM=0.86    pLDDT=0.92  
+  passed refine design stage  i_pTM=0.86    pLDDT=0.93  
+  passed anneal design stage  i_pTM=0.86    pLDDT=0.94  
+  passed harden design stage  i_pTM=0.87    pLDDT=0.94  
+  passed mutate design stage  i_pTM=0.86    pLDDT=0.93  
+  binder hallucination successful
+  binder optimization, 10 MPNN redesigns
+ProteinMPNN: holding 16 of 60 residue(s) of chain binder
+   1/10  rejected  Binder_RMSD=0.48    Hotspot_Contact_Fraction=0.0     Interface_Residues=2    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.92    i_pAE=0.75    i_pTM=0.16    pLDDT=0.87    pTM=0.63    failed [i_pTM, i_pAE, Interface_Residues]
+   2/10  rejected  Binder_RMSD=0.51    Hotspot_Contact_Fraction=1.0     Interface_Residues=14   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.55    i_pTM=0.43    pLDDT=0.92    pTM=0.73    failed [i_pTM, i_pAE]
+   3/10  rejected  Binder_RMSD=0.45    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.56    i_pTM=0.42    pLDDT=0.93    pTM=0.72    failed [i_pTM, i_pAE]
+   4/10  rejected  Binder_RMSD=0.34    Hotspot_Contact_Fraction=0.25    Interface_Residues=4    Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.91    i_pAE=0.69    i_pTM=0.22    pLDDT=0.84    pTM=0.65    failed [i_pTM, i_pAE, Interface_Residues]
+   5/10  ACCEPTED  Binder_RMSD=0.48    Hotspot_Contact_Fraction=1.0     Interface_Residues=17   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.94    i_pAE=0.16    i_pTM=0.85    pLDDT=0.93    pTM=0.87  
+   6/10  rejected  Binder_RMSD=2.4     Hotspot_Contact_Fraction=0.75    Interface_Residues=12   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.59    i_pTM=0.38    pLDDT=0.91    pTM=0.71    failed [i_pTM, i_pAE]
+   7/10  rejected  Binder_RMSD=1.0     Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.25    i_pTM=0.71    pLDDT=0.9     pTM=0.82    failed [i_pTM]
+   8/10  rejected  Binder_RMSD=0.88    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.51    i_pTM=0.46    pLDDT=0.93    pTM=0.74    failed [i_pTM, i_pAE]
+   9/10  ACCEPTED  Binder_RMSD=0.46    Hotspot_Contact_Fraction=1.0     Interface_Residues=16   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.18    i_pTM=0.82    pLDDT=0.93    pTM=0.86  
+  10/10  ACCEPTED  Binder_RMSD=0.56    Hotspot_Contact_Fraction=1.0     Interface_Residues=15   Off_Epitope_Contact_Fraction=0.0     Target_pLDDT=0.93    i_pAE=0.2     i_pTM=0.8     pLDDT=0.91    pTM=0.85  
+  3 of 10 redesigns passed, keeping the best 1 by i_pDAE: candidate 5 (0.38)
+
+campaign stopped at max_trajectories=4: 2/99 accepted in 4 trajectories, so 99 needs roughly 198 at this rate
+
+campaign done: 2 accepted design(s) after 4 trajectories, ranked by i_pDAE
