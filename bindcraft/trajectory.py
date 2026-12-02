@@ -179,6 +179,22 @@ def pooled_prediction_operation(design_settings: BinderDesignSettings, design_mo
         return trajectory._replace(protein_states=protein_states, predictions=pooled_stage_predictions(design_model, protein_states, int(design_settings.settings.get('multitarget_filter_models', 1)), sequence_parameters))
     return StageOperation('pool the multitarget predictions', pool_multitarget_predictions)
 
+def full_model_gate_operation(design_model: ProteinPredictor) -> StageOperation:
+    """Re-predict a trunk-only stage's result with the full model, for the stage gate.
+
+    A trunk-only design model emits a distogram and a placeholder complex, so the pLDDT and
+    i_pTM gates, the beta-sheet trigger and the MPNN hand-off have nothing to read. One extra
+    forward per stage (4 against ~140 gradient steps) buys all of them back, and keeps the
+    trunk-only arm gated on exactly the numbers the full-model arm is gated on.
+
+    predict() hardens the sequence (one_hot_weight=1.0), so the gate answers "read this
+    sequence out now - is it good?" rather than "is the current soft blend good?". That is the
+    same question gate_predictions already asks after the mutate stage.
+    """
+    def predict_with_full_model(trajectory: TrajectoryState) -> TrajectoryState:
+        return trajectory._replace(predictions={**trajectory.predictions, **design_model.predict(trajectory.protein_states)})
+    return StageOperation('re-predict the stage with the full model', predict_with_full_model)
+
 def beta_sheet_budget_operation(design_settings: BinderDesignSettings, design_model: DifferentiableProteinPredictor, sequence_optimizers: dict[str, SequenceOptimizer]) -> StageOperation:
     settings = design_settings.settings
     def widen_budget_for_beta_sheet(trajectory: TrajectoryState) -> TrajectoryState:
@@ -219,6 +235,8 @@ def build_stage_plan(design_settings: BinderDesignSettings, losses: dict[str, De
         prepare, review, advance = [], [], []
         if name == 'harden' and settings.get('forced_targeting'):
             prepare.append(restore_wild_type_target_operation(design_settings, wild_type_states))
+        if getattr(design_model, 'trunk_only', False):
+            review.append(full_model_gate_operation(design_model))
         if multitarget:
             review.append(pooled_prediction_operation(design_settings, design_model, sequence_optimizers[name]))
         if name == 'screen':

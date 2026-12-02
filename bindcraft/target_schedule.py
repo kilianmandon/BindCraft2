@@ -173,6 +173,10 @@ class MultitargetSchedule(IterationLimitedDesignSchedule):
         if predictions is None or target_name not in predictions:
             return
         self.latest_stage_predictions[target_name] = predictions[target_name]
+        #a trunk-only design model returns a distogram and no confidence heads, so there is
+        #nothing to rank rounds by; the latest round stands in for the peak
+        if 'iptm' not in predictions[target_name].metrics:
+            return
         peak, interface_confidence = (self.stage_peak_predictions.get(target_name), predictions[target_name].metrics['iptm'])
         if peak is None or (interface_confidence < peak.metrics['iptm'] if objective == 'detarget' else interface_confidence > peak.metrics['iptm']):
             self.stage_peak_predictions[target_name] = predictions[target_name]
@@ -215,7 +219,14 @@ class MultitargetSchedule(IterationLimitedDesignSchedule):
         target_name, _, objective = self.target_entries[self.active_target_index]
         if predictions is not None and target_name in predictions:
             self.record_stage_peak(predictions)
-            interface_confidence = float(predictions[target_name].metrics['iptm'])
+            #trunk-only design models carry no confidence heads. Multitarget rotation and
+            #'detarget' objectives are refused up front for exactly that reason
+            #(refuse_losses_without_coordinates), so this fallback is only ever reached on a
+            #single binding target, where binding_confidence_reached's round-count clause
+            #decides the stage and the confidence clause is the one that cannot fire. Note 0.0
+            #is NOT a safe neutral value in general: detarget_avoided tests
+            #`confidence <= max_detarget_iptm`, which 0.0 satisfies trivially.
+            interface_confidence = float(predictions[target_name].metrics.get('iptm', 0.0))
             #only an off-target is decided on contact, and only its own rounds pay for measuring it
             interface_residues = float(interface_residues_metric(protein_states, predictions, target_name, target=self._target_chain_name(target_name))) if objective == 'detarget' else 0.0
             self._count_round_towards_detarget_visit(objective)

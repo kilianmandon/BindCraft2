@@ -13,7 +13,7 @@ from bindcraft.MPNN_stage import redesign_and_validate_binders
 from bindcraft.filters import INTERFACE_PDAE_METRICS, all_atom_clashes_metric, backbone_clashes_metric, binder_chain_sequences, design_sequence_report, design_stage_filters, evaluate_design_filters, residue_confidence_tracks
 from bindcraft.design_workers import dispatch_design_workers, running_as_design_worker
 from bindcraft.desperation import desperate_settings
-from bindcraft.loss import DISTOGRAM_DEPENDENT_LOSSES
+from bindcraft.loss import DISTOGRAM_DEPENDENT_LOSSES, REGISTERED_LOSSES, TRUNK_ONLY_LOSSES
 from bindcraft.model_weights import model_weights
 from bindcraft.preflight import cleaned_campaign_settings, preflight_campaign
 from bindcraft.protein import BINDER_ALONE, StructurePrediction, relax_protein_complex, superposed_on_binder, write_structure
@@ -65,6 +65,35 @@ def refuse_predictor_without_distogram(settings: dict, design_model) -> None:
     needed = sorted(name for name in (settings.get('losses') or {}) if name.split('.')[0] in DISTOGRAM_DEPENDENT_LOSSES)
     if needed:
         raise ValueError(f"{type(design_model).__name__} returns no distogram, and these losses read one: {', '.join(needed)}. Use a predictor that provides a distogram, or drop those losses.")
+
+def refuse_losses_without_coordinates(settings: dict, design_model) -> None:
+    """A trunk-only predictor returns a distogram and a placeholder complex of zeroed atoms with
+    an all-false mask, so a coordinate- or confidence-reading loss would not fail - it would
+    average over an empty mask and feed a meaningless number into the gradient. Refused here
+    instead, at campaign start, where the message can name the losses."""
+    if not getattr(design_model, 'trunk_only', False):
+        return
+    unavailable = sorted(name for name in REGISTERED_LOSSES if name not in TRUNK_ONLY_LOSSES and settings.get(f'weights_{name}'))
+    if unavailable:
+        raise ValueError(f"{type(design_model).__name__} runs trunk-only, so it returns a distogram and no coordinates, plddt, pae or iptm, and these weighted losses read one of those: {', '.join(unavailable)}. "
+                         f"Zero their weights (a trunk-only campaign draws on {', '.join(TRUNK_ONLY_LOSSES)}) or turn design_trunk_only off.")
+
+    # MultitargetSchedule decides on iptm, which a trunk-only model does not produce, and the
+    # fallbacks in target_schedule.py would let it run with the decision quietly removed rather
+    # than fail: binding_confidence_reached could never fire its confidence clause and would
+    # degrade to a fixed swap cadence, detarget_avoided's `confidence <= max_detarget_iptm` would
+    # be trivially true and leave the binder judged on contact alone, and record_stage_peak keeps
+    # no peak, so multitarget_cumulative_filter would silently stop being cumulative. Pooling
+    # also re-predicts with the design model and *replaces* trajectory.predictions, so it discards
+    # whatever full_model_gate_operation recovered - there is no ordering that rescues it.
+    targets = settings.get('targets') or ()
+    objectives = [str((target or {}).get('objective', '')).lower() for target in targets if isinstance(target, dict)]
+    if len(targets) > 1:
+        raise ValueError(f"{type(design_model).__name__} runs trunk-only, which carries no iptm, and target rotation across "
+                         f"{len(targets)} targets is decided on iptm. Run one target per campaign, or turn design_trunk_only off.")
+    if 'detarget' in objectives:
+        raise ValueError(f"{type(design_model).__name__} runs trunk-only, which carries no iptm, and a 'detarget' objective is "
+                         "decided on it together with interface contact. Use a full-model campaign for detargeting, or turn design_trunk_only off.")
 
 def apply_desperation_settings(design_model, validation_model, settings: dict) -> None:
     design_model.num_recycle = int(settings.get('design_recycles', DEFAULT_SETTINGS['design_recycles']))
@@ -274,6 +303,7 @@ def run_campaign(settings: dict, project_folder: str, af2_weights: str | None=No
     alphafold_model = campaign_design_model(design_plan, selected_models.design_models, af2_weights, settings)
 
     refuse_predictor_without_distogram(settings, alphafold_model)
+    refuse_losses_without_coordinates(settings, alphafold_model)
     mpnn_model = ProteinMPNNSequenceModel(data_dir=mpnn_weights, max_cache_size=16, model_name=settings.get('mpnn_model', 'v_48_020'), variant=settings.get('mpnn_variant', 'negative'), omitted_amino_acids=design_settings.binder.omitted_amino_acids, amino_acid_bias=design_settings.binder.amino_acid_bias, multi_chain_binders=multi_chain_binders, length_bucket_size=length_bucket_size, target_pad_length=target_pad_length) if mpnn_weights and (not settings.get('trajectory_only')) else None
     build_validation_model = lambda validation_models: AlphaFoldDesignModel(presets=validation_models, data_dir=af2_weights, max_cache_size=16, num_recycle=settings.get('validation_recycles', 3), cyclic_offset_mode=resolve_cyclic_offset_mode(settings), subbatch_size=subbatch_size, attention_backend=attention_backend, use_cueq=use_cueq, use_remat=use_remat, length_bucket_size=length_bucket_size, dropout=False, multi_chain_binders=multi_chain_binders, target_pad_length=target_pad_length)
     validation_model = build_validation_model(selected_models.validation_models) if mpnn_model else None
@@ -361,6 +391,7 @@ def campaign_design_model(design_plan: CampaignDesignPlan, design_models, af2_we
                                    num_recycle=settings.get('design_recycles', DEFAULT_SETTINGS['design_recycles']),
                                    amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias,
                                    dropout=bool(settings.get('design_dropout', DEFAULT_SETTINGS['design_dropout'])),
+                                   trunk_only=bool(settings.get('design_trunk_only', DEFAULT_SETTINGS['design_trunk_only'])),
                                    )
     raise RuntimeError(f'design_model={settings["design_model"]!r} has no design-model builder; '
                        f'campaign_design_model must return a predictor or fail here, not None')

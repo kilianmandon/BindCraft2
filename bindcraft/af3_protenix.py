@@ -19,8 +19,9 @@ from bindcraft.settings import PROTENIX_POOL  # noqa: F401  (re-exported: the po
 from protenix.data.constants import PRO_STD_RESIDUES, PROTEIN_AATYPE_DENSE_ATOM_TO_ATOM37, PROTEIN_COMMON_ONE_TO_THREE, STD_RESIDUES_WITH_GAP
 from protenix.data.inference.infer_dataloader import get_inference_dataloader
 from protenix.data.template.template_featurizer import Templates
+from protenix.model.protenix import update_input_feature_dict
 from protenix.model.sample_confidence import calculate_normalization, calculate_ptm, get_bin_centers, get_bin_params
-from protenix.utils.torch_utils import to_device
+from protenix.utils.torch_utils import autocasting_disable_decorator, to_device
 from runner.batch_inference import get_default_runner, preprocess_input
 
 
@@ -192,11 +193,12 @@ def iptm_scores(pae_prob: torch.Tensor, has_frame: torch.Tensor, asym_id: torch.
 
 class ProtenixDesignModel(DifferentiableProteinPredictor):
     def __init__(self, models, data_dir, num_recycle, amino_acid_bias, device="cuda",
-                 key=None, dropout=True, attention_backend=None, target_template=True):
+                 key=None, dropout=True, attention_backend=None, target_template=True, trunk_only=False):
         self.device = device
         self.data_dir = data_dir
         self.num_recycle = 1 if num_recycle is None else int(num_recycle)
         self._dropout = bool(dropout)
+        self.trunk_only = trunk_only
         #af2.py:307 holds a PRNGKey and splits it; openfold's Dropout reads torch's global
         #RNG and takes no generator (dropout.py has no generator argument), so the key seeds
         #a Generator we own and advance ourselves, one draw per forward. Kept on the host so
@@ -592,6 +594,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
         one_hot_weight: float = 0.0,
         temperature: float = 1.0,
         logit_scale: float = 2.0,
+        trunk_only=False,
     ):
         protein_states, chain_seqs = self.prep_protein_states(protein_states)
 
@@ -617,23 +620,61 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
 
             with self._forked_rng():
                 with torch.autocast(device_type=torch.device(self.device).type, dtype=torch.bfloat16, cache_enabled=False):
-                    prediction, _, _ = runner.model(
-                        input_feature_dict=features,
-                        label_full_dict=None,
-                        label_dict=None,
-                        mode="inference",
-                        mc_dropout_apply_rate=0,
-                    )
+                    if not trunk_only:
+                        prediction, _, _ = runner.model(
+                            input_feature_dict=features,
+                            label_full_dict=None,
+                            label_dict=None,
+                            mode="inference",
+                            mc_dropout_apply_rate=0,
+                        )
+                    else:
+                        # protenix.py:888-891 runs these two steps inside forward() before
+                        # anything else, and get_pairformer_output assumes they already ran: it
+                        # reads input_feature_dict['relp'] (protenix.py:213) and the
+                        # AtomAttentionEncoder inside input_embedder reads the pad_info/d_lm/v_lm
+                        # keys update_input_feature_dict adds. Omitting them is a KeyError.
+                        features = runner.model.relative_position_encoding.generate_relp(
+                            features
+                        )
+                        features = update_input_feature_dict(features)
 
-            final_atom_positions, final_atom_mask = self.flat_atoms_to_37(features, atom_array, prediction['coordinate'][0])
+                        _, _, z = runner.model.get_pairformer_output(
+                            input_feature_dict=features,
+                            N_cycle=configs.model.N_cycle,
+                            inplace_safe=False,
+                            chunk_size=None,
+                            mc_dropout=False,
+                        )
+
+
+                        distogram = autocasting_disable_decorator(True)(runner.model.distogram_head)(
+                            z
+                        )
+
+                        prediction = { 'distogram': distogram }
+                        
             input_arrays = complex_residue_arrays(protein_complex)
-            aligned_atom_positions = align_prediction_to_target_template(
-                final_atom_positions,
-                final_atom_mask,
-                input_arrays["atoms"],
-                input_arrays["atom_mask"],
-                input_arrays["flags"],
-            )
+
+            if 'coordinate' in prediction:
+                final_atom_positions, final_atom_mask = self.flat_atoms_to_37(features, atom_array, prediction['coordinate'][0])
+                aligned_atom_positions = align_prediction_to_target_template(
+                    final_atom_positions,
+                    final_atom_mask,
+                    input_arrays["atoms"],
+                    input_arrays["atom_mask"],
+                    input_arrays["flags"],
+                )
+            else:
+                # Trunk-only: no diffusion module ran, so there are no coordinates. The
+                # StructurePrediction still has to carry a complex of the right shape, because
+                # chain_residue_slices and every residue mask in loss.py are derived from it.
+                # The atoms are a placeholder with an all-false mask, which is why
+                # refuse_losses_without_coordinates (campaign.py) rejects a coordinate-reading
+                # loss up front rather than letting it average over an empty mask.
+                n_res = sum(len(protein) for protein in protein_complex.values())
+                aligned_atom_positions = torch.zeros((n_res, len(ATOM_NAMES), 3), dtype=torch.float32, device=self.device)
+                final_atom_mask = torch.zeros((n_res, len(ATOM_NAMES)), dtype=torch.bool, device=self.device)
 
 
             out_protein_complex = {}
@@ -683,7 +724,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
     ) -> StructurePredictions:
         with torch.no_grad():
             structure_predictions, _, _ = self._forward_with_metrics(
-                protein_states, model, one_hot_weight=1.0
+                protein_states, model, one_hot_weight=1.0, trunk_only=False
             )
 
         structure_predictions = nested_map(structure_predictions, torch_to_jax)
@@ -718,6 +759,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
                 one_hot_weight,
                 temperature,
                 logit_scale,
+                trunk_only=self.trunk_only,
             )
         )
 

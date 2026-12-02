@@ -258,6 +258,13 @@ def sequence_entropy_loss(protein_states: ProteinStates[A], predictions: Structu
     logits = xp.astype(xp.concat([protein_complex[name].sequence for name in binder_chains]), xp.float32)
     return _masked_mean(-xp.sum(softmax(logits) * log_softmax(logits), axis=-1), xp.concat([has_residue_flag(protein_complex[name].flags, ResidueFlags.DESIGN) for name in binder_chains]))
 
+# The losses a trunk-only predictor can serve: they read metrics['distogram'] and the *input*
+# protein_states, and nothing off predictions[...].protein_complex, so they survive a forward
+# pass that skips the diffusion module and the three confidence heads. 'multidomain' is
+# distogram-named but needs metrics['pae'] and predicted coordinates, so it is deliberately not
+# here. Checked against each function body; re-check when adding a loss to the list.
+TRUNK_ONLY_LOSSES = ('distogram_cce', 'binder_coldspot', 'binder_intra_hotspot', 'binder_intra_coldspot', 'coldspot_repel', 'interface_contacts', 'non_contact', 'binder_contacts', 'binder_helicity', 'non_helical')
+
 DISTOGRAM_DEPENDENT_LOSSES = ('distogram_cce', 'binder_coldspot', 'binder_intra_hotspot', 'binder_intra_coldspot', 'coldspot_repel', 'interface_contacts', 'non_contact', 'binder_contacts', 'binder_helicity', 'non_helical', 'multidomain')
 
 def chain_pair_pae_loss(protein_states: ProteinStates, predictions: StructurePredictions, prediction_state: str, aligned_chains: tuple[str, ...] | None, reference_chains: tuple[str, ...] | None) -> A:
