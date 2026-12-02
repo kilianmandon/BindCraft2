@@ -1,5 +1,6 @@
 import math
 import jax
+import optax
 from typing import Callable, NamedTuple
 from jax import Array
 from bindcraft.campaign_log import hallucination_successful, stage_outcome
@@ -221,15 +222,38 @@ def binder_alone_operation(design_settings: BinderDesignSettings, design_model: 
         return trajectory._replace(protein_states=protein_states, predictions=predictions, binder_alone_reference=predictions.get(BINDER_ALONE, trajectory.binder_alone_reference))
     return StageOperation('fold the binder alone', optimize_binder_alone)
 
+DESIGN_OPTIMIZERS = {
+    #the pipeline's long-standing behaviour: a fixed step along the gradient, which
+    #normalize_sequence_gradient has already rescaled to a fixed length, so the step size is
+    #constant and only its direction carries information from the loss
+    'sgd': lambda learning_rate: optax.sgd(learning_rate),
+    #the direct answer to a zig-zagging trajectory: consecutive steps that disagree cancel in
+    #the velocity rather than being taken in full, and agreeing ones compound
+    'momentum': lambda learning_rate: optax.sgd(learning_rate, momentum=0.9, nesterov=True),
+    #per-coordinate scaling, so a position whose gradient is consistently small still moves;
+    #note it partly undoes the global normalization that precedes it
+    'adam': lambda learning_rate: optax.adam(learning_rate),
+}
+
+def sequence_gradient_transform(settings: dict) -> optax.GradientTransformation:
+    name = str(settings.get('design_optimizer') or 'sgd').lower()
+    if name not in DESIGN_OPTIMIZERS:
+        raise ValueError(f"design_optimizer={name!r} is not one of {', '.join(sorted(DESIGN_OPTIMIZERS))}")
+    #optax transforms are a pair of pure functions, so one instance is safely shared by every
+    #stage; the state that makes momentum and adam stateful lives on the optimizer, which each
+    #stage has its own of -- so velocity and moment estimates restart at a stage boundary
+    return DESIGN_OPTIMIZERS[name](float(settings.get('design_learning_rate', 0.1)))
+
 def build_stage_plan(design_settings: BinderDesignSettings, losses: dict[str, DesignLoss], multi_chain_binders: tuple[tuple[str, ...], ...], design_model: DifferentiableProteinPredictor, wild_type_states: ProteinStates, recorder: TrajectoryRecorder | None=None) -> tuple[DesignStage, ...]:
     settings = design_settings.settings
     stage_rounds = merged_gradient_sequence_updates(design_settings)
     induced_fit_hinge = bool(induced_fit_hinge_names(losses))
     multitarget = len(design_settings.prepared_states) > 1
-    sequence_optimizers = {'screen': LogitSequenceOptimizer(iterations=stage_rounds['screen'], start_softmax_weight=0.0, end_softmax_weight=0.9, multi_chain_binders=multi_chain_binders),
-                           'refine': LogitSequenceOptimizer(iterations=stage_rounds['refine'], start_softmax_weight=0.9, end_softmax_weight=1.0, multi_chain_binders=multi_chain_binders),
-                           'anneal': SequenceAnnealingOptimizer(iterations=stage_rounds['anneal'], multi_chain_binders=multi_chain_binders),
-                           'harden': OneHotSequenceOptimizer(iterations=stage_rounds['harden'], multi_chain_binders=multi_chain_binders)}
+    gradient_transform = sequence_gradient_transform(settings)
+    sequence_optimizers = {'screen': LogitSequenceOptimizer(iterations=stage_rounds['screen'], start_softmax_weight=0.0, end_softmax_weight=0.9, multi_chain_binders=multi_chain_binders, sequence_optimizer=gradient_transform),
+                           'refine': LogitSequenceOptimizer(iterations=stage_rounds['refine'], start_softmax_weight=0.9, end_softmax_weight=1.0, multi_chain_binders=multi_chain_binders, sequence_optimizer=gradient_transform),
+                           'anneal': SequenceAnnealingOptimizer(iterations=stage_rounds['anneal'], multi_chain_binders=multi_chain_binders, sequence_optimizer=gradient_transform),
+                           'harden': OneHotSequenceOptimizer(iterations=stage_rounds['harden'], multi_chain_binders=multi_chain_binders, sequence_optimizer=gradient_transform)}
     stage_plan = []
     for name in STAGE_NAMES:
         prepare, review, advance = [], [], []
