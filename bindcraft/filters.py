@@ -100,8 +100,12 @@ def ipae_metric(protein_states: ProteinStates, predictions: StructurePredictions
     return float(chain_pair_pae_loss(protein_states, predictions, prediction_state, (binder,), (resolve_target_chain(predictions[prediction_state].protein_complex, target, prediction_state),)))
 
 def binder_target_contact_masks(binder: Protein, target: Protein, cutoff: float=4.0) -> tuple[jnp.ndarray, jnp.ndarray]:
-    binder_atom_positions, binder_atom_mask = binder.atoms.reshape(-1, 3), binder.atom_mask.reshape(-1)
-    target_atom_positions, target_atom_mask = target.atoms.reshape(-1, 3), target.atom_mask.reshape(-1)
+    #atom_mask is bool off some predictors and float32 off others (openfold hands back
+    #out['final_atom_mask'] as float32, protenix's flat_atoms_to_37 a bool), and `bool & float32`
+    #is a TypeError in jax, not a silent cast - so the comparison is made here rather than
+    #relying on whichever backend produced the complex
+    binder_atom_positions, binder_atom_mask = binder.atoms.reshape(-1, 3), binder.atom_mask.reshape(-1) > 0
+    target_atom_positions, target_atom_mask = target.atoms.reshape(-1, 3), target.atom_mask.reshape(-1) > 0
     contact = (pairwise_atom_distances(binder_atom_positions, target_atom_positions) <= cutoff) & binder_atom_mask[:, None] & target_atom_mask[None, :]
     return contact.any(-1).reshape(len(binder), -1).any(-1), contact.any(0).reshape(len(target), -1).any(-1)
 
@@ -517,7 +521,8 @@ def framework_packing_metric(protein_states: ProteinStates, predictions: Structu
         return None
     protein = predictions[prediction_state].protein_complex[binder]
     atom_count = protein.atoms.shape[1]
-    contact = (pairwise_atom_distances(protein.atoms[framework_residues].reshape(-1, 3), protein.atoms[paratope_residues].reshape(-1, 3)) <= cutoff) & protein.atom_mask[framework_residues].reshape(-1)[:, None] & protein.atom_mask[paratope_residues].reshape(-1)[None, :]
+    #see binder_target_contact_masks: atom_mask's dtype is the predictor's choice, so coerce
+    contact = (pairwise_atom_distances(protein.atoms[framework_residues].reshape(-1, 3), protein.atoms[paratope_residues].reshape(-1, 3)) <= cutoff) & (protein.atom_mask[framework_residues].reshape(-1)[:, None] > 0) & (protein.atom_mask[paratope_residues].reshape(-1)[None, :] > 0)
     packed = np.asarray(contact.reshape(len(framework_residues), atom_count, len(paratope_residues), atom_count).any((1, 3)))
     return float((packed & (np.abs(framework_residues[:, None] - paratope_residues[None, :]) >= sequence_separation)).any(-1).mean())
 
