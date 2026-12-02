@@ -21,6 +21,7 @@
   "save_design_animations": false,
   "save_design_frames": false,
   "save_design_sequences": false,
+  "save_design_logits": false,
   "save_loss_plots": false,
   "betasheet_reopt_trigger": 0.15,
   "betasheet_reopt_extra_refine_steps": 0,

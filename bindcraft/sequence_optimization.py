@@ -75,9 +75,46 @@ class GradientSequenceOptimizer(SequenceOptimizer):
         self.multi_chain_binders = multi_chain_binders
         self.combine_state_gradients = combine_state_gradients
         self.designed_chain_cache: dict[tuple[str, ...], tuple[str, ...]] = {}
+        #opt-in: each round's record costs a handful of device syncs (~5 ms for a 60-residue
+        #binder, 0.45% of the cheapest gradient step) and retains two gradient-sized arrays, so
+        #a campaign that is not reading the numbers should not pay for them. run_trajectory
+        #turns it on when the recorder is writing them.
+        self.record_diagnostics = False
+        self.step_diagnostics: dict[str, float] = {}
+        self._previous_gradient: Array | None = None
+        self._previous_update: Array | None = None
 
     def _sequence_parameters_at_step(self, sequence_update_count: int) -> tuple[Array, Array, Array]:
         raise NotImplementedError
+
+    def optimizer_diagnostics(self) -> dict[str, float]:
+        """What the last update did, for the per-round losses.csv the recorder writes.
+
+        `gradient_cosine` is the question "does this trajectory zig-zag": the cosine between
+        consecutive raw loss gradients, so ~1 is a straight descent, ~0 is a random walk and
+        negative is an overshooting oscillation. `update_cosine` is the same for what the
+        optimizer actually applied, which under momentum is smoother than the gradient it came
+        from -- the gap between the two is how much work the optimizer's state is doing.
+        `argmax_changes` counts designed positions whose top amino acid flipped, i.e. churn in
+        the sequence that would be read out, which is what convergence means discretely.
+        """
+        return dict(self.step_diagnostics)
+
+    def _record_step_diagnostics(self, raw_gradient: Array, applied_update: Array, logits_before: Array, logits_after: Array, designed_mask: Array) -> None:
+        if not self.record_diagnostics:
+            return
+        cosine = lambda a, b: float(jnp.vdot(a, b) / (jnp.linalg.norm(a) * jnp.linalg.norm(b) + 1e-12))
+        self.step_diagnostics = {
+            'gradient_norm': float(jnp.linalg.norm(raw_gradient)),
+            'update_norm': float(jnp.linalg.norm(applied_update)),
+            #omitted amino acids sit at -1e4 and would be the whole norm, so they are dropped
+            'logit_norm': float(jnp.linalg.norm(jnp.where(designed_mask[:, None] & ~omitted_amino_acid_mask(logits_after), logits_after, 0.0))),
+            'gradient_cosine': cosine(raw_gradient, self._previous_gradient) if self._previous_gradient is not None else float('nan'),
+            'update_cosine': cosine(applied_update, self._previous_update) if self._previous_update is not None else float('nan'),
+            'argmax_changes': float(jnp.sum(designed_mask & (jnp.argmax(logits_before, axis=-1) != jnp.argmax(logits_after, axis=-1)))),
+            'designed_residues': float(jnp.sum(designed_mask)),
+        }
+        self._previous_gradient, self._previous_update = raw_gradient, applied_update
 
     def sequence_parameters(self) -> tuple[Array, Array, Array, Array]:
         softmax_weight, one_hot_weight, temperature = self._sequence_parameters_at_step(self.sequence_update_count)
@@ -104,6 +141,13 @@ class GradientSequenceOptimizer(SequenceOptimizer):
         scaled_chain_gradients = {name: chain_arrays['flat'] for name, chain_arrays in split_residue_arrays_by_chain(designed_chain_names, chain_lengths, flat=normalized_gradient).items()}
         updates, self.optimizer_state = self.gradient_transform.update(scaled_chain_gradients, self.optimizer_state, sequence_logits)
         updated_logits = {name: jnp.where(omitted_amino_acid_mask(sequence_logits[name]), OMITTED_AMINO_ACID_LOGIT, sequence_logits[name] + updates[name]) for name in designed_chain_names}
+        self._record_step_diagnostics(
+            jnp.concatenate([masked_chain_gradients[name] for name in designed_chain_names], axis=0),
+            jnp.concatenate([updates[name] for name in designed_chain_names], axis=0),
+            jnp.concatenate([sequence_logits[name] for name in designed_chain_names], axis=0),
+            jnp.concatenate([updated_logits[name] for name in designed_chain_names], axis=0),
+            jnp.concatenate([has_residue_flag(shared_chains[name].flags, ResidueFlags.DESIGN) for name in designed_chain_names], axis=0),
+        )
         self.sequence_update_count += 1
         updated_chains = {name: shared_chains[name].replace(sequence=updated_logits[name].astype(shared_chains[name].sequence.dtype)) for name in designed_chain_names}
         return update_shared_sequences(protein_states, updated_chains)

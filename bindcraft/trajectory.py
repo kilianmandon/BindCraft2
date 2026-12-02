@@ -80,6 +80,9 @@ def run_binder_alone_optimization_block(protein_states: ProteinStates, bound_pre
     monomer_losses = binder_alone_design_losses(losses, bound_state)
     reference_predictions = {bound_state: bound_predictions[bound_state]}
     sequence_optimizer = SequenceAnnealingOptimizer(iterations=maximum_steps, multi_chain_binders=multi_chain_binders)
+    if recorder is not None:
+        recorder.optimizer_diagnostics = sequence_optimizer.optimizer_diagnostics
+        sequence_optimizer.record_diagnostics = True
     chunk_size, completed_steps, metrics = max(1, int(settings.get('induced_fit_monomer_chunk', 5))), 0, {}
     combined_predictions = None
     while completed_steps < maximum_steps:
@@ -311,6 +314,7 @@ def run_mutation_polish(design_settings: BinderDesignSettings, design_model: Dif
     mutate_steps = design_stage_rounds(settings)['mutate']
     if recorder is not None:
         recorder.design_stage = 'mutate'
+        recorder.optimizer_diagnostics = None
     design_model.dropout = False
     #pLDDT weighting, for multitargeting
     mutation_sampler = SemigreedySequenceSampler(key=mutation_random_key, multi_chain_binders=multi_chain_binders, mutation_weighting='plddt' if len(design_settings.prepared_states) > 1 else 'interface_iptm')
@@ -332,7 +336,7 @@ def run_trajectory(design_settings: BinderDesignSettings, design_model: Differen
     conformation_random_key = jax.random.split(binder_initialization_key)[1]
     protein_states, multi_chain_binders, losses = initialize_design_trajectory(design_settings, binder_initialization_key, targets)
     keep_frames = bool(settings.get('save_design_frames') or settings.get('save_design_animations') or settings.get('save_loss_plots'))
-    recorder = TrajectoryRecorder(trajectory_directory, keep_frames, receptor_chain_layouts(design_settings), keep_sequences=bool(settings.get('save_design_sequences'))) if trajectory_directory is not None else None
+    recorder = TrajectoryRecorder(trajectory_directory, keep_frames, receptor_chain_layouts(design_settings), keep_sequences=bool(settings.get('save_design_sequences')), keep_logits=bool(settings.get('save_design_logits'))) if trajectory_directory is not None else None
     target_names = tuple(state.name for state in design_settings.prepared_states)
     wild_type_states = protein_states
     #focused epitope case
@@ -348,6 +352,8 @@ def run_trajectory(design_settings: BinderDesignSettings, design_model: Differen
         if recorder is not None:
             recorder.design_stage = stage.name
             recorder.sequence_parameters = stage.sequence_optimizer.sequence_parameters
+            recorder.optimizer_diagnostics = getattr(stage.sequence_optimizer, 'optimizer_diagnostics', None)
+            stage.sequence_optimizer.record_diagnostics = True
         trajectory = run_stage_operations(stage.prepare, trajectory)
         design_model.dropout = stage.dropout and settings.get('design_dropout', DEFAULT_SETTINGS['design_dropout'])
         design_schedule = build_design_schedule(design_settings, trajectory.design_target_states, trajectory.losses, stage.sequence_optimizer.iterations, conformation_random_key, target_schedule, stage.name)

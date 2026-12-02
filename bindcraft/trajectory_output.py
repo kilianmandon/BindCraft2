@@ -476,18 +476,24 @@ def copy_trajectory_animation(trajectory_directory: str, animation_path: str) ->
     return animation_path
 
 class TrajectoryRecorder:
-    def __init__(self, trajectory_directory: str, keep_frames: bool=True, receptor_chains: dict[str, tuple[tuple[str, int, int], ...]] | None=None, keep_sequences: bool=False):
+    def __init__(self, trajectory_directory: str, keep_frames: bool=True, receptor_chains: dict[str, tuple[tuple[str, int, int], ...]] | None=None, keep_sequences: bool=False, keep_logits: bool=False):
         if os.path.isdir(trajectory_directory) and os.listdir(trajectory_directory):
             raise FileExistsError(f'{trajectory_directory!r} already has trajectory output -- remove it first to re-run')
         os.makedirs(trajectory_directory, exist_ok=True)
         self.trajectory_directory = trajectory_directory
         self.keep_frames = keep_frames
         self.keep_sequences = keep_sequences
+        #the raw optimizer state, unlike keep_sequences' display probabilities, which have the
+        #round's temperature and one-hot weight already folded in and cannot be undone
+        self.keep_logits = keep_logits
         self.receptor_chains = receptor_chains
         self.design_stage = 'phase'
         self.sequence_parameters: Callable[[], tuple] | None = None
+        #set per stage alongside sequence_parameters, read once per recorded round
+        self.optimizer_diagnostics: Callable[[], dict] | None = None
         self.metric_rows: list[dict] = []
         self.chain_sequence_history: dict[str, list] = {}
+        self.chain_logit_history: dict[str, list] = {}
         self.backbone_history: dict[str, list] = {}
         self.bound_complex: dict[str, Protein] | None = None
 
@@ -503,6 +509,9 @@ class TrajectoryRecorder:
             designed_chains = [chain for chain in chain_names if is_binder_chain(chain)]
             _, one_hot_weight, temperature, logit_scale = self.sequence_parameters() if self.sequence_parameters else (1.0, 0.0, 1.0, 1.0)
             designed_probabilities = jax.device_get([sequence_display_weights(prediction.protein_complex[chain].sequence, one_hot_weight, temperature, logit_scale) for chain in designed_chains]) if self.keep_sequences or self.keep_frames else []
+            if self.keep_logits:
+                for chain, logits in zip(designed_chains, jax.device_get([prediction.protein_complex[chain].sequence for chain in designed_chains])):
+                    self.chain_logit_history.setdefault(f'{name}.{chain}', []).append(np.asarray(logits, dtype=np.float32))
             if self.keep_sequences:
                 for chain, probabilities in zip(designed_chains, designed_probabilities):
                     self.chain_sequence_history.setdefault(f'{name}.{chain}', []).append(probabilities)
@@ -514,7 +523,8 @@ class TrajectoryRecorder:
             sequence_probabilities = np.concatenate(designed_probabilities) if designed_probabilities else None
             self.backbone_history.setdefault(name, []).append(TrajectoryFrame(backbone_atoms, residue_confidence, aatype, pae_panel(prediction.metrics.get('pae')), sequence_probabilities, self.design_stage, sequence_updates, [len(prediction.protein_complex[chain]) for chain in chain_names], chain_names))
         recorded = jax.device_get({f'{name}.{key}': value for name, prediction in predictions.items() for key, value in prediction.metrics.items() if getattr(value, 'ndim', 0) == 0})
-        self.metric_rows.append({'phase': self.design_stage, 'round': sequence_updates, **{name: float(value) for name, value in recorded.items()}})
+        diagnostics = self.optimizer_diagnostics() if self.optimizer_diagnostics is not None else {}
+        self.metric_rows.append({'phase': self.design_stage, 'round': sequence_updates, **{name: float(value) for name, value in recorded.items()}, **diagnostics})
 
     def write_csv(self, path: str) -> None:
         fieldnames = sorted({key for row in self.metric_rows for key in row} | {'phase', 'round'})
@@ -525,6 +535,19 @@ class TrajectoryRecorder:
 
     def write_sequences(self, path: str) -> None:
         np.savez_compressed(path, **{key: np.stack(frames) for key, frames in self.chain_sequence_history.items()})
+
+    def write_logits(self, path: str) -> None:
+        """The raw per-round logits, [rounds, residues, amino acids] per state.chain.
+
+        Everything else the trajectory records is derived from these, so saving them is what
+        makes a later analysis possible that was not planned for now: probabilities at any
+        temperature, per-position entropy, step deltas over any lag rather than only
+        consecutive ones, and which positions were still moving when the stage ended. The round
+        and phase of row i are row i of losses.csv, which is written from the same calls.
+        """
+        np.savez_compressed(path, **{key: np.stack(frames) for key, frames in self.chain_logit_history.items()},
+                            phase=np.asarray([row['phase'] for row in self.metric_rows], dtype=object),
+                            round=np.asarray([row['round'] for row in self.metric_rows], dtype=np.int32))
 
     def write_loss_plot(self, path: str) -> None:
         write_loss_plot(self.metric_rows, path, tuple(self.backbone_history))
@@ -539,6 +562,8 @@ class TrajectoryRecorder:
         self.write_csv(trajectory_output_path(self.trajectory_directory, 'losses.csv'))
         if self.keep_sequences:
             self.write_sequences(trajectory_output_path(self.trajectory_directory, 'sequences.npz'))
+        if self.keep_logits and self.chain_logit_history:
+            self.write_logits(trajectory_output_path(self.trajectory_directory, 'logits.npz'))
         if settings.get('save_loss_plots', False):
             self.write_loss_plot(trajectory_output_path(self.trajectory_directory, 'losses.png'))
         if settings.get('save_design_animations', False):
