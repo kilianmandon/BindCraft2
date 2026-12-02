@@ -349,7 +349,6 @@ class OpenFoldDesignModel(DifferentiableProteinPredictor):
         self.device = device
         self.data_dir = data_dir
         self.num_recycle = 1 if num_recycle is None else int(num_recycle)
-        self.dropout = dropout
         #af2.py:307 holds a PRNGKey and splits it; openfold's Dropout reads torch's global
         #RNG and takes no generator (dropout.py has no generator argument), so the key seeds
         #a Generator we own and advance ourselves, one draw per forward. Kept on the host so
@@ -366,6 +365,7 @@ class OpenFoldDesignModel(DifferentiableProteinPredictor):
         self.model_family_models = dict()
         self.runners = dict()
         self.model_parameters = dict()
+        self._dropout = bool(dropout)
 
         self.attention_backend = None
         self.last_attention_backend = None
@@ -418,6 +418,28 @@ class OpenFoldDesignModel(DifferentiableProteinPredictor):
 
     def _sample_design_model(self) -> str:
         return self.models[int(torch.randint(0, len(self.models), (), generator=self.generator))]
+
+    @property
+    def dropout(self) -> bool:
+        return self._dropout
+
+    @dropout.setter
+    def dropout(self, enabled: bool) -> None:
+        """Re-arm the loaded models, because assigning the flag alone did nothing.
+
+        `_set_dropout` used to be called only from __init__, while run_trajectory assigns
+        `design_model.dropout = stage.dropout and settings['design_dropout']` before every
+        stage - meaning the harden stage's intended "no dropout" never reached a Dropout
+        module on either torch backend. af2.py has no such hole: it passes dropout through
+        as an input feature, so its value is read per forward.
+        """
+        self._dropout = bool(enabled)
+        for runner in self.runners.values():
+            self._set_dropout(self._runner_model(runner), self._dropout)
+
+    @staticmethod
+    def _runner_model(runner):
+        return runner
 
     def _set_dropout(self, model, enabled: bool) -> None:
         """Flip only the Dropout modules, not the whole module tree.

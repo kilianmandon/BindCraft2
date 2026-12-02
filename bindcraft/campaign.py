@@ -349,7 +349,8 @@ def campaign_design_model(design_plan: CampaignDesignPlan, design_models, af2_we
     elif settings['design_model'] == 'of2_multimer':
         return OpenFoldDesignModel(models=design_models, data_dir=af2_weights, 
                                    num_recycle=settings.get('design_recycles'),
-                                   amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias
+                                   amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias,
+                                   dropout=bool(settings.get('design_dropout', DEFAULT_SETTINGS['design_dropout'])),
                                    )
     elif settings['design_model'] == 'protenix':
         # data_dir is af2's parameter directory and means nothing to Protenix, which resolves its

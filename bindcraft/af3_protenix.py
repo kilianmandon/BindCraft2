@@ -196,7 +196,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
         self.device = device
         self.data_dir = data_dir
         self.num_recycle = 1 if num_recycle is None else int(num_recycle)
-        self.dropout = dropout
+        self._dropout = bool(dropout)
         #af2.py:307 holds a PRNGKey and splits it; openfold's Dropout reads torch's global
         #RNG and takes no generator (dropout.py has no generator argument), so the key seeds
         #a Generator we own and advance ourselves, one draw per forward. Kept on the host so
@@ -390,6 +390,29 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
 
         return out_protein_states, chain_seqs
 
+
+
+    @property
+    def dropout(self) -> bool:
+        return self._dropout
+
+    @dropout.setter
+    def dropout(self, enabled: bool) -> None:
+        """Re-arm the loaded models, because assigning the flag alone did nothing.
+
+        `_set_dropout` used to be called only from __init__, while run_trajectory assigns
+        `design_model.dropout = stage.dropout and settings['design_dropout']` before every
+        stage - meaning the harden stage's intended "no dropout" never reached a Dropout
+        module on either torch backend. af2.py has no such hole: it passes dropout through
+        as an input feature, so its value is read per forward.
+        """
+        self._dropout = bool(enabled)
+        for runner in self.runners.values():
+            self._set_dropout(self._runner_model(runner), self._dropout)
+
+    @staticmethod
+    def _runner_model(runner):
+        return runner.model
 
     def _set_dropout(self, model, enabled: bool) -> None:
         """Arm the trunk's rowwise dropout, which is what af2's design_dropout means here.
