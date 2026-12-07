@@ -50,9 +50,26 @@ exact versions (`torch==2.7.1`, `pandas==2.3.1`, ...) that conflict with bindcra
 imports reported missing, installed unpinned.
 
 `LAYERNORM_TYPE=torch` is Protenix's own switch (`protenix/model/triangular/layers.py`). With the
-default, `fast_layernorm`, importing the model JIT-compiles `fast_layer_norm_cuda_v2`, and that
-cannot build here for the same reason as openfold's kernel (nvcc 12.8 against torch's cu132), and
-also because Protenix compiles with `-std=c++17` while torch 2.15's headers require C++20.
+default, `fast_layernorm`, importing the model JIT-compiles `fast_layer_norm_cuda_v2`. That build
+**does** work here once `protenix/model/layer_norm/torch_ext_compile.py` passes `-std=c++20` and
+`-DCCCL_DISABLE_CTK_COMPATIBILITY_CHECK` - the same two flags openfold's own kernel build already
+uses. `bindcraft/Protenix/` is gitignored, so the change travels as
+`dev/patches/protenix-fused-layernorm-cpp20.patch`.
+
+It is not worth applying for speed: measured on one RTX 4090, the fused kernel changes a protenix
+design step by less than noise (full model 3.84 s vs 3.92 s, trunk-only 1.15 s vs 1.05 s), even
+though layer norm is 15% of the step at binder length 60.
+
+**All three kernel results are sm_89-specific and should be re-measured on any other
+architecture.** On this card a trunk-only step at binder length 60 is launch- and
+bandwidth-bound, not GEMM-bound - only ~27% of GPU time is `mm`/`bmm`, a quarter goes to
+`aten::copy_` and device-to-device memcpy, and profiled CPU time exceeds CUDA time. That is why
+the cuequivariance triangle kernels buy nothing at that size (and +27%/+38% at binder length
+150/300, where the pair representation is large enough to matter), while regional
+`torch.compile` of the pairformer blocks - which cuts kernel count rather than GEMM cost - buys
++15% at binder 60 and +25% at binder 300. A card with a different FLOP-to-bandwidth ratio or a
+newer cuequivariance target (A100, H100, Blackwell) can move that balance either way, and the
+ranking of the two interventions could invert. Do not carry these numbers across hardware.
 
 biotite is the one shared dependency where the versions really differ: Protenix was written
 against 1.4 and bindcraft's lockfile has 2.0, and the fork carries two changes for it.

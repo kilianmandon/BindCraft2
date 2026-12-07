@@ -1,0 +1,25 @@
+--- a/protenix/model/layer_norm/torch_ext_compile.py
++++ b/protenix/model/layer_norm/torch_ext_compile.py
+@@ -76,6 +76,12 @@
+             "-DVERSION_GE_1_1",
+             "-DVERSION_GE_1_3",
+             "-DVERSION_GE_1_5",
++            # torch 2.15 headers need C++20, and the CUDA 13 CCCL headers refuse a toolkit/
++            # compiler pair they consider mismatched. Both flags match what openfold's own
++            # kernel build in this image already uses; without them this extension does not
++            # compile and protenix silently runs with LAYERNORM_TYPE=torch.
++            "-std=c++20",
++            "-DCCCL_DISABLE_CTK_COMPATIBILITY_CHECK",
+         ],
+         extra_cuda_cflags=[
+             "-O3",
+@@ -83,7 +89,8 @@
+             "-DVERSION_GE_1_1",
+             "-DVERSION_GE_1_3",
+             "-DVERSION_GE_1_5",
+-            "-std=c++17",
++            "-std=c++20",
++            "-DCCCL_DISABLE_CTK_COMPATIBILITY_CHECK",
+             "-maxrregcount=32",
+             "-U__CUDA_NO_HALF_OPERATORS__",
+             "-U__CUDA_NO_HALF_CONVERSIONS__",
