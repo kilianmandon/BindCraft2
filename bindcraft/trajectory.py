@@ -12,7 +12,7 @@ from bindcraft.filters import binder_beta_sheet_fraction_metric, design_stage_fi
 from bindcraft.protein_preparation import receptor_chain_layouts, initialize_design_trajectory
 from bindcraft.loss import DesignLoss, binder_alone_design_losses, freeze_induced_fit_interface, induced_fit_hinge_names, induced_fit_reference_losses, interface_mask_residues, weighted_design_loss
 from bindcraft.sequence_optimization import SequenceAnnealingOptimizer, OneHotSequenceOptimizer, SequenceOptimizer, SequenceMutationSampler, SemigreedySequenceSampler, LogitSequenceOptimizer
-from bindcraft.protein import recorded_number, BINDER_ALONE, Protein, StructurePrediction, StructurePredictions, ProteinStates, is_target_chain, target_chain_name, write_structure
+from bindcraft.protein import displayed_number, BINDER_ALONE, Protein, StructurePrediction, StructurePredictions, ProteinStates, is_target_chain, target_chain_name, write_structure
 from bindcraft.target_schedule import DesignSchedule, FixedTargetSchedule, build_design_schedule, build_target_schedule, losses_for_active_states, rotating_round_predictions, stage_filter_predictions
 from bindcraft.settings import BinderDesignSettings, DEFAULT_SETTINGS, design_stage_rounds, merged_gradient_sequence_updates
 
@@ -96,7 +96,7 @@ def run_binder_alone_optimization_block(protein_states: ProteinStates, bound_pre
         metrics = binder_alone_switch_metrics(combined_states, combined_predictions, losses)
         if settings.get('induced_fit_monomer_adaptive', True) and binder_alone_switch_reached(metrics, losses, float(settings.get('induced_fit_monomer_plddt', 0.7))):
             break
-    measured = ' '.join(f'{name}={recorded_number(value)}' for name, value in metrics.items() if value is not None)
+    measured = ' '.join(f'{name}={displayed_number(value)}' for name, value in metrics.items() if value is not None)
     print(f'induced fit: binder-alone block after {design_stage}, {completed_steps}/{maximum_steps} steps; {measured}', flush=True)
     if combined_predictions is None:
         return protein_states, bound_predictions
@@ -382,5 +382,6 @@ def run_trajectory(design_settings: BinderDesignSettings, design_model: Differen
     if BINDER_ALONE in required_final_states(design_settings, losses) and BINDER_ALONE not in predictions:
         predictions = {**predictions, **design_model.predict(binder_alone_state(protein_states, primary_target_state(protein_states), design_settings.target_chain_prefix))}
     if recorder is not None:
+        recorder.record_endpoint(protein_states, predictions)
         recorder.write_trajectory_outputs(settings)
     return protein_states, predictions, failed_stage

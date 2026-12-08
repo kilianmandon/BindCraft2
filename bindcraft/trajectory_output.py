@@ -496,6 +496,8 @@ class TrajectoryRecorder:
         self.chain_logit_history: dict[str, list] = {}
         self.backbone_history: dict[str, list] = {}
         self.bound_complex: dict[str, Protein] | None = None
+        #filled by record_endpoint, which every trajectory calls before its outputs are written
+        self.endpoint_sequences: dict[str, str] = {}
 
     def __call__(self, sequence_updates: int, predictions: StructurePredictions) -> None:
         #induced fit case: rounds alternate bound/unbound
@@ -525,6 +527,33 @@ class TrajectoryRecorder:
         recorded = jax.device_get({f'{name}.{key}': value for name, prediction in predictions.items() for key, value in prediction.metrics.items() if getattr(value, 'ndim', 0) == 0})
         diagnostics = self.optimizer_diagnostics() if self.optimizer_diagnostics is not None else {}
         self.metric_rows.append({'phase': self.design_stage, 'round': sequence_updates, **{name: float(value) for name, value in recorded.items()}, **diagnostics})
+
+    def record_endpoint(self, protein_states, predictions: StructurePredictions) -> None:
+        """Record the sequence the trajectory actually returns, as the last row of every output.
+
+        Nothing else identifies it. A gradient stage returns its best-loss round rather than its
+        last one (run_gradient_design_stage's select_best_round), an optional mutate stage runs
+        after the last recorded round and renumbers from 1, and !_Trajectories.csv carries no
+        round column - so "the last losses.csv row" is not in general the molecule the campaign
+        scored, and pairing the two compares different sequences without saying so. This appends
+        one phase='endpoint' row to losses.csv, the matching row to logits.npz and
+        sequences.npz, and writes endpoint.json with the sequences themselves, read off
+        protein_states, which is what the campaign goes on to score.
+        """
+        self.design_stage, self.sequence_parameters, self.optimizer_diagnostics = ('endpoint', None, None)
+        self(0, predictions)
+        self.endpoint_sequences = {f'{name}.{chain}': ''.join(AMINO_ACIDS[index] for index in np.asarray(jax.device_get(protein.sequence)).argmax(-1))
+                                   for name, protein_complex in protein_states.items()
+                                   for chain, protein in sorted(protein_complex.items()) if is_binder_chain(chain)}
+
+    def write_endpoint(self, path: str) -> None:
+        row = self.metric_rows[-1] if self.metric_rows and self.metric_rows[-1]['phase'] == 'endpoint' else {}
+        with open(path, 'w') as endpoint_file:
+            json.dump({'sequences': self.endpoint_sequences,
+                       'metrics': {name: value for name, value in row.items() if name not in ('phase', 'round')},
+                       'losses_row': len(self.metric_rows) - 1,
+                       'recorded_rounds': sum(1 for other in self.metric_rows if other['phase'] != 'endpoint')},
+                      endpoint_file, indent=1, sort_keys=True)
 
     def write_csv(self, path: str) -> None:
         fieldnames = sorted({key for row in self.metric_rows for key in row} | {'phase', 'round'})
@@ -560,6 +589,8 @@ class TrajectoryRecorder:
 
     def write_trajectory_outputs(self, settings: dict) -> None:
         self.write_csv(trajectory_output_path(self.trajectory_directory, 'losses.csv'))
+        if self.endpoint_sequences:
+            self.write_endpoint(trajectory_output_path(self.trajectory_directory, 'endpoint.json'))
         if self.keep_sequences:
             self.write_sequences(trajectory_output_path(self.trajectory_directory, 'sequences.npz'))
         if self.keep_logits and self.chain_logit_history:
