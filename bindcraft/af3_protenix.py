@@ -192,13 +192,36 @@ def iptm_scores(pae_prob: torch.Tensor, has_frame: torch.Tensor, asym_id: torch.
 
 
 class ProtenixDesignModel(DifferentiableProteinPredictor):
+    #sequence_gradients takes reference_predictions and discards it (the TODO below), so
+    #campaign.py's refuse_induced_fit_without_reference_support rejects induced-fit campaigns
+    #on this backend instead of running them with the binder-alone reference missing.
+    supports_reference_predictions = False
+
     def __init__(self, models, data_dir, num_recycle, amino_acid_bias, device="cuda",
-                 key=None, dropout=True, attention_backend=None, target_template=True, trunk_only=False):
+                 key=None, dropout=True, attention_backend=None, target_template=True, trunk_only=False,
+                 confidence_stop_gradient=True, detach_coordinates=False, diffusion_steps=24):
         self.device = device
         self.data_dir = data_dir
         self.num_recycle = 1 if num_recycle is None else int(num_recycle)
         self._dropout = bool(dropout)
         self.trunk_only = trunk_only
+
+        # Where the confidence terms are allowed to reach the trunk from. Protenix ships
+        # stop_gradient: True in the confidence_head block (configs_base.py:353), which detaches
+        # s_inputs/s_trunk/z_trunk inside ConfidenceHead.forward - the head is trained that way,
+        # behind a mini-rollout with the trunk frozen (protenix.py main_train_loop). x_pred_coords
+        # is NOT detached, so as shipped a design run does backpropagate the confidence terms,
+        # but only through the diffusion rollout. The two switches are the other cells of that
+        # square: confidence_stop_gradient=False lets the head talk to the trunk directly (out of
+        # the distribution its weights were fit in, which is the experiment), and
+        # detach_coordinates=True is the boltzdesign1-style cut, which also removes the backward
+        # pass through the diffusion steps entirely.
+        self.confidence_stop_gradient = bool(confidence_stop_gradient)
+        self.detach_coordinates = bool(detach_coordinates)
+        # the Euler steps the diffusion rollout takes per design round; the dominant per-step
+        # cost, and with the trunk detached from the head the rollout only serves the
+        # coordinate-reading losses
+        self.diffusion_steps = int(diffusion_steps)
         #af2.py:307 holds a PRNGKey and splits it; openfold's Dropout reads torch's global
         #RNG and takes no generator (dropout.py has no generator argument), so the key seeds
         #a Generator we own and advance ourselves, one draw per forward. Kept on the host so
@@ -450,7 +473,7 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
         if model_name not in self.runners:
             self.runners[model_name] = get_default_runner(
                 n_cycle=self.num_recycle,
-                n_step=24,
+                n_step=self.diffusion_steps,
                 n_sample=1,
                 dtype='bf16',
                 model_name=model_name,
@@ -463,8 +486,31 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
                     'triatt_kernel': self.attention_backend,
                 }),
             )
+            self._configure_confidence_path(self.runners[model_name].model)
 
         return self.runners[model_name]
+
+    def _configure_confidence_path(self, model):
+        """Apply confidence_stop_gradient and detach_coordinates to a freshly built runner.
+
+        stop_gradient is a plain attribute ConfidenceHead.forward reads each call, so setting it
+        is enough. x_pred_coords has no such switch, so detaching it is a forward pre-hook on the
+        head: protenix passes every confidence argument by keyword (protenix.py:600), and
+        run_confidence_head's autocasting_disable_decorator wraps the module rather than
+        replacing its __call__, so module hooks still fire.
+        """
+        head = getattr(model, 'confidence_head', None)
+        if head is None:
+            return
+        head.stop_gradient = self.confidence_stop_gradient
+        if not self.detach_coordinates:
+            return
+
+        def detach_predicted_coordinates(module, args, kwargs):
+            coordinates = kwargs.get('x_pred_coords')
+            return args, ({**kwargs, 'x_pred_coords': coordinates.detach()} if coordinates is not None else kwargs)
+
+        head.register_forward_pre_hook(detach_predicted_coordinates, with_kwargs=True)
 
     def atom_layout(self, features, atom_array):
         """(token, atom37 column) for every atom of protenix's flat atom axis.
@@ -748,7 +794,9 @@ class ProtenixDesignModel(DifferentiableProteinPredictor):
             # TODO: Think whether i actually want to compile
             return {}, {}, jnp.array(0.0)
 
-        # TODO: Use reference_predictions (dont know how they should be used yet)
+        # TODO: Use reference_predictions (dont know how they should be used yet). Until then
+        # supports_reference_predictions is False and campaign.py refuses induced-fit campaigns
+        # on this backend rather than running them with the reference quietly missing.
 
 
         structure_predictions, protein_states, chain_seqs = (

@@ -95,6 +95,25 @@ def refuse_losses_without_coordinates(settings: dict, design_model) -> None:
         raise ValueError(f"{type(design_model).__name__} runs trunk-only, which carries no iptm, and a 'detarget' objective is "
                          "decided on it together with interface contact. Use a full-model campaign for detargeting, or turn design_trunk_only off.")
 
+def refuse_induced_fit_without_reference_support(settings: dict, design_model) -> None:
+    """Both torch backends accept reference_predictions and throw it away.
+
+    af2_pytorch.py and af3_protenix.py both take the argument and leave a `# TODO: Use
+    reference_predictions (dont know how they should be used yet)` in its place, so an
+    induced-fit campaign on of2 or Protenix runs to completion with the binder-alone reference
+    silently absent: the hinge losses see no reference state and the run looks healthy. Refused
+    here until a backend implements it, so the failure is loud rather than a quietly different
+    objective.
+    """
+    if getattr(design_model, 'supports_reference_predictions', True):
+        return
+    induced_fit = sorted(name for name in (settings.get('losses') or {}) if name.split('.')[0].startswith('induced_fit'))
+    induced_fit += [name for name in ('induced_fit_steps', 'induced_fit_monomer_steps') if settings.get(name)]
+    if induced_fit:
+        raise ValueError(f"{type(design_model).__name__} accepts reference_predictions and discards it, so the binder-alone "
+                         f"reference an induced-fit campaign depends on would never reach the loss: {', '.join(sorted(set(induced_fit)))}. "
+                         "Run induced fit on af2_multimer, or drop those settings.")
+
 def apply_desperation_settings(design_model, validation_model, settings: dict) -> None:
     design_model.num_recycle = int(settings.get('design_recycles', DEFAULT_SETTINGS['design_recycles']))
     for prediction_model in (design_model, validation_model):
@@ -304,6 +323,7 @@ def run_campaign(settings: dict, project_folder: str, af2_weights: str | None=No
 
     refuse_predictor_without_distogram(settings, alphafold_model)
     refuse_losses_without_coordinates(settings, alphafold_model)
+    refuse_induced_fit_without_reference_support(settings, alphafold_model)
     mpnn_model = ProteinMPNNSequenceModel(data_dir=mpnn_weights, max_cache_size=16, model_name=settings.get('mpnn_model', 'v_48_020'), variant=settings.get('mpnn_variant', 'negative'), omitted_amino_acids=design_settings.binder.omitted_amino_acids, amino_acid_bias=design_settings.binder.amino_acid_bias, multi_chain_binders=multi_chain_binders, length_bucket_size=length_bucket_size, target_pad_length=target_pad_length) if mpnn_weights and (not settings.get('trajectory_only')) else None
     build_validation_model = lambda validation_models: AlphaFoldDesignModel(presets=validation_models, data_dir=af2_weights, max_cache_size=16, num_recycle=settings.get('validation_recycles', 3), cyclic_offset_mode=resolve_cyclic_offset_mode(settings), subbatch_size=subbatch_size, attention_backend=attention_backend, use_cueq=use_cueq, use_remat=use_remat, length_bucket_size=length_bucket_size, dropout=False, multi_chain_binders=multi_chain_binders, target_pad_length=target_pad_length)
     validation_model = build_validation_model(selected_models.validation_models) if mpnn_model else None
@@ -392,6 +412,9 @@ def campaign_design_model(design_plan: CampaignDesignPlan, design_models, af2_we
                                    amino_acid_bias=design_plan.design_settings.binder.amino_acid_bias,
                                    dropout=bool(settings.get('design_dropout', DEFAULT_SETTINGS['design_dropout'])),
                                    trunk_only=bool(settings.get('design_trunk_only', DEFAULT_SETTINGS['design_trunk_only'])),
+                                   confidence_stop_gradient=bool(settings.get('design_confidence_stop_gradient', DEFAULT_SETTINGS['design_confidence_stop_gradient'])),
+                                   detach_coordinates=bool(settings.get('design_detach_coordinates', DEFAULT_SETTINGS['design_detach_coordinates'])),
+                                   diffusion_steps=int(settings.get('design_diffusion_steps', DEFAULT_SETTINGS['design_diffusion_steps'])),
                                    )
     raise RuntimeError(f'design_model={settings["design_model"]!r} has no design-model builder; '
                        f'campaign_design_model must return a predictor or fail here, not None')
