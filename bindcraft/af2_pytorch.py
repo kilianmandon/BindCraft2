@@ -344,6 +344,11 @@ def compute_tm(
 
 
 class OpenFoldDesignModel(DifferentiableProteinPredictor):
+    #sequence_gradients takes reference_predictions and discards it (the TODO below), so
+    #campaign.py's refuse_induced_fit_without_reference_support rejects induced-fit campaigns
+    #on this backend instead of running them with the binder-alone reference missing.
+    supports_reference_predictions = False
+
     def __init__(self, models, data_dir, num_recycle, amino_acid_bias, device="cuda",
                  key=None, dropout=True):
         self.device = device
@@ -592,7 +597,9 @@ class OpenFoldDesignModel(DifferentiableProteinPredictor):
             # TODO: Think whether i actually want to compile
             return {}, {}, jnp.array(0.0)
 
-        # TODO: Use reference_predictions (dont know how they should be used yet)
+        # TODO: Use reference_predictions (dont know how they should be used yet). Until then
+        # supports_reference_predictions is False and campaign.py refuses induced-fit campaigns
+        # on this backend rather than running them with the reference quietly missing.
 
 
         structure_predictions, protein_states, chain_seqs = (
