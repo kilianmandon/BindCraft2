@@ -3,7 +3,7 @@ import os
 import tomllib
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from bindcraft.protein import recorded_number
+from bindcraft.protein import displayed_number
 
 def source_tree_version() -> str | None:
     pyproject = Path(__file__).resolve().parents[1] / 'pyproject.toml'
@@ -91,7 +91,7 @@ def reported_metrics(metrics: dict, binder_scaffold: bool=False, target_state_na
 
 def metric_field(name: str, value: float) -> str:
     whole = name.split('.')[0].endswith('_Count') or name.split('.')[0] in COUNT_METRICS
-    value_text = f'{round(float(value))}' if whole else str(recorded_number(value))
+    value_text = f'{round(float(value))}' if whole else str(displayed_number(value))
     return f'{name}={value_text}'.ljust(len(name) + (4 if whole else 7))
 
 def kept_on_acceptance(metrics: dict, failed_filters: tuple[str, ...]) -> dict:
@@ -116,7 +116,7 @@ def exhausted_redesign_window(drawn: int, requested: int) -> str:
 def redesigns_kept(kept_candidates: tuple[tuple[int, float], ...], accepted_count: int, candidate_count: int, metric: str) -> str:
     if not kept_candidates:
         return f'  0 of {candidate_count} redesigns passed'
-    ranked = ', '.join(f'candidate {number} ({recorded_number(value)})' for number, value in kept_candidates)
+    ranked = ', '.join(f'candidate {number} ({displayed_number(value)})' for number, value in kept_candidates)
     return f'  {accepted_count} of {candidate_count} redesigns passed, keeping the best {len(kept_candidates)} by {metric}: {ranked}'
 
 def campaign_metadata_written(version: str, settings_path: str, metadata_path: str) -> str:

@@ -568,7 +568,20 @@ def declared_quality_metric(definitions: dict, name: str, mode: str) -> str:
     definitions['mode'].append(mode)
     return definitions['id'][-1]
 
+#every recorded column goes through recorded_number, so its rounding is the resolution of the
+#whole dataset. It used to be 2 decimals (1 past magnitude 1), a display choice applied to data:
+#that is what left a Protenix arm's own i_pTM with 6 distinct values across 12 designs, so no
+#rank statistic and no own-score threshold could resolve anything finer than 0.01, and
+#dev/parity/launch_*.py had to monkeypatch recorded_row away to get the digits back. Rounding at
+#all is only to keep float repr noise ('0.8200000000000001') out of the CSVs.
+RECORDED_DIGITS = 6
+
 def recorded_number(value: float) -> float:
+    """Full precision, for anything that lands in a recorded column."""
+    return round(float(value), RECORDED_DIGITS)
+
+def displayed_number(value: float) -> float:
+    """Two decimals, for console lines and mmCIF tracks -- never for a recorded column."""
     number = float(value)
     return round(number, 2 if abs(number) <= 1 else 1)
 
@@ -590,12 +603,12 @@ def quality_metric_categories(atom_array, protein_complex: dict[str, Protein], r
             local['label_seq_id'].append(str(label_positions[str(atom_array.chain_id[atom_index]), int(atom_array.res_id[atom_index])]))
             local['ordinal_id'].append(str(len(local['ordinal_id']) + 1))
             local['metric_id'].append(metric_id)
-            local['metric_value'].append(str(recorded_number(value)))
+            local['metric_value'].append(str(displayed_number(value)))
             local['model_id'].append('1')
     for name, value in scalar_metrics.items():
         model_wide['ordinal_id'].append(str(len(model_wide['ordinal_id']) + 1))
         model_wide['metric_id'].append(declared_quality_metric(definitions, name, 'global'))
-        model_wide['metric_value'].append(str(recorded_number(value)))
+        model_wide['metric_value'].append(str(displayed_number(value)))
         model_wide['model_id'].append('1')
     return {category: columns for category, columns in (('ma_qa_metric', definitions), ('ma_qa_metric_local', local), ('ma_qa_metric_global', model_wide)) if any(columns.values())}
 
