@@ -6,8 +6,11 @@ were never meant to be joined.
 
 Three pieces:
 
+    make_arms.py       the campaign configs, one per target x arm
     manifest.py        campaign output -> one JSONL row per sequence to score, plus decoys
     score_worker.py    one (scorer, mode, target) cell -> a resumable JSONL ledger of rows
+    af3_inputs.py      manifest -> AF3 job JSONs + jobs.json
+    af3_collect.py     AF3 output tree -> the same ledger schema
     score_array.slurm  one array task per cell x shard
 
 ```bash
@@ -49,11 +52,24 @@ What they measure is whether a scorer can say *no*, which is what a gate is for 
 model-versus-model comparison tests. First measurement, one design on hPDL1, complex mode,
 **n=1 and therefore an anecdote**:
 
-| sequence | Protenix | AF2 monomer |
-|---|---:|---:|
-| the design | 0.922 | 0.728 |
-| composition-matched scramble | 0.611 | 0.066 |
-| random 60-mer | 0.509 | 0.071 |
+i_pTM, and i_pAE below it:
+
+| sequence | AF2 monomer | Protenix | AF3 |
+|---|---:|---:|---:|
+| the design | 0.728 | 0.922 | 0.720 |
+| composition-matched scramble | **0.066** | **0.611** | **0.650** |
+| random 60-mer | **0.071** | **0.509** | 0.350 |
+| | | | |
+| the design, i_pAE | 0.246 | 0.117 | 0.252 |
+| scramble, i_pAE | 0.923 | 0.399 | 0.674 |
+| random, i_pAE | 0.914 | 0.447 | 0.593 |
+
+Two things to take from this if it survives n. The high i_pTM floor on a sequence that cannot
+bind is **not specific to Protenix**: AF3 does it too, and AF3's own `ranking_score` ranks this
+scramble (0.787) *above* the real design (0.739). That matters for the existing analysis,
+because sections 2b and 2c use AF3 as the external yardstick for Protenix and the two share an
+architecture. And i_pAE separates where i_pTM does not, for both AF3-class models - which would
+make "gate on i_pAE, not i_pTM" the actionable conclusion rather than "do not use Protenix".
 
 ## Scorers
 
@@ -70,9 +86,30 @@ Both AF2 pools and Protenix template the target: `af2.py:192`, `af2_pytorch.py:2
 target", and a difference between two of them is a difference of architecture or model pool,
 never of whether the target was given.
 
-AF3 is deliberately absent: it needs its own venv with CUDA 12 libraries ahead of the system
-CUDA 13, so it runs out of process and its rows are produced in the same schema by a separate
-bridge.
+AF3 runs out of process, because it needs its own venv with CUDA 12 libraries ahead of the
+system CUDA 13 - without that jaxlib reports "The cuSPARSE library was not found" and falls back
+to the CPU without failing, which produces honest-looking numbers very slowly:
+
+```bash
+python dev/cluster/af3_inputs.py --manifest scoring/manifest.jsonl \
+    --settings settings/target/hPDL1.json --target hPDL1 --out-dir scoring/af3/in
+/workspace/af3/af3run.sh run_alphafold.py --input_dir=scoring/af3/in --model_dir=<weights> \
+    --output_dir=scoring/af3/out --norun_data_pipeline --num_recycles=10 --num_diffusion_samples=5
+python dev/cluster/af3_collect.py --jobs scoring/af3/in/jobs.json \
+    --out-dir scoring/af3/out --out scoring/rows/af3.jsonl
+```
+
+The target sequence and template come from bindcraft's own prepared state, so AF3 scores the
+construct the design loop saw. Two things AF3's mmCIF parser needs that bindcraft's writer does
+not emit, both added by `write_template_cif`: `_atom_site.occupancy` (without it the parser
+refuses the loop outright) and `_pdbx_audit_revision_history.revision_date`, since
+`--max_template_date` filters on a release date a designed target does not have.
+
+**AF3 rounds every confidence in its JSON to two decimals** - `iptm` 0.72, `ptm` 0.83,
+`chain_pair_iptm` 0.64 - so the yardstick has the same resolution problem that made Protenix's
+own i_pTM unrankable. Three columns escape it and are what AF3 should be ranked on:
+`af3_ranking_score` (full precision, and only in `*_ranking_scores.csv`), `i_pAE` (averaged
+from the 1dp `pae` matrix over thousands of interface pairs) and `Binder_pLDDT_in_complex`.
 
 ## Ledger schema
 
