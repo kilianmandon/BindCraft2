@@ -71,6 +71,11 @@ BASE: dict = {
     'min_plddt_harden': 0.0, 'min_plddt_mutate': 0.0, 'min_plddt_final': 0.0,
     'min_iptm_anneal': 0.0, 'min_iptm_harden': 0.0, 'min_iptm_mutate': 0.0, 'min_iptm_final': 0.0,
     'number_of_final_designs': 999,
+    #hIL7RA ships coldspots and the other three targets do not, which would give that target a
+    #ninth loss term (coldspot_repel) and make a cross-target comparison compare loss functions
+    #as well as targets. Zeroed here rather than edited out of settings/target/hIL7RA.json,
+    #which is a shipped default other campaigns rely on.
+    'weights_coldspot_repel': 0, 'weights_binder_coldspot': 0, 'weights_binder_intra_coldspot': 0,
 }
 
 

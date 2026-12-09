@@ -1,0 +1,4 @@
+{
+  "description": "Epstein-Barr virus BHRF1 (Bcl-2 homologue), with the BH3-binding groove as hotspots. Chain A of 2WH6; the hotspots are the ten BHRF1 residues making the most heavy-atom contacts (<= 4 A) with the BIM BH3 peptide in chain B, which was then removed.",
+  "targets": [{"name": "BHRF1", "target_path": "structures/BHRF1.pdb", "chains": "A", "hotspots": "60,61,68,71,82,89,90,97,99,100"}]
+}

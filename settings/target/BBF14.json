@@ -1,0 +1,4 @@
+{
+  "description": "BBF-14, a de novo designed beta-barrel (chain A of 9HAG). No hotspots: it has no native binding partner, so any epitope would be chosen rather than observed. It is in the set as an off-distribution control - nothing like it is in the PDB the confidence heads were trained on.",
+  "targets": [{"name": "BBF14", "target_path": "structures/BBF14.pdb", "chains": "A"}]
+}
