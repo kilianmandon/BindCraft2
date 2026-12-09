@@ -50,7 +50,16 @@ ARMS: dict[str, dict] = {
     'af2_1model':  {'design_model': 'af2_multimer', 'design_models': 1},
     'af2_5model':  {'design_model': 'af2_multimer', 'design_models': 5},
     'px_full':     {'design_model': 'protenix'},
-    'px_trunk':    {'design_model': 'protenix', 'design_trunk_only': True},
+    #trunk-only returns a distogram and a placeholder complex of zeroed atoms with an all-false
+    #mask, so every coordinate- or confidence-reading loss has to go: campaign.py's
+    #refuse_losses_without_coordinates rejects the campaign outright otherwise, and compactness
+    #is in that set as well as the four confidence terms - it reads the binder's radius of
+    #gyration, which on a zeroed atom array averages over an empty mask and feeds a meaningless
+    #number into the gradient. What is left is the three distogram losses, so this arm is NOT
+    #like-for-like with px_full: it answers "are distogram-only designs as good", which is the
+    #question it is in the grid for, and not "what does detaching the confidence head cost".
+    'px_trunk':    {'design_model': 'protenix', 'design_trunk_only': True,
+                    'weights_compactness': 0, **CONFIDENCE_WEIGHTS},
     'px_nosg':     {'design_model': 'protenix', 'design_confidence_stop_gradient': False},
     'px_sgx':      {'design_model': 'protenix', 'design_detach_coordinates': True},
     'px_noconf':   {'design_model': 'protenix', **CONFIDENCE_WEIGHTS},
